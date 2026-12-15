@@ -19,7 +19,7 @@ from . import forms
 from .store import Store
 
 HERE = Path(__file__).resolve().parent
-ENV_FILE = HERE / ".env"
+ENV_FILES = (HERE / ".env", HERE.parent / ".env")  # frontdesk/.env or the repo root
 ERROR_LOG = HERE / "state" / "errors.log"
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -41,14 +41,21 @@ class LeakError(ClaudeError):
     """A request still held an email, phone number or member_ref."""
 
 
+ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_WORKSPACE_ID")
+
+
 def load_env_key():
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("ANTHROPIC_API_KEY=") and len(line) > len("ANTHROPIC_API_KEY="):
-                os.environ["ANTHROPIC_API_KEY"] = line.split("=", 1)[1].strip().strip('"').strip("'")
+    """Read the key, and a workspace ID if the key is not scoped to one, from
+    the environment, frontdesk/.env or the repo root's .env (both git-ignored)."""
+    for env_file in ENV_FILES:
+        if not env_file.exists():
+            continue
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.strip().partition("=")
+            key = key.strip().removeprefix("export ").strip()
+            value = value.strip().strip('"').strip("'")
+            if key in ENV_NAMES and value and not os.environ.get(key):
+                os.environ[key] = value
 
 
 def redact(text):
@@ -89,7 +96,9 @@ class Claude:
         if self._client is None:
             load_env_key()
             import anthropic
-            self._client = anthropic.Anthropic()
+            ws = os.environ.get("ANTHROPIC_WORKSPACE_ID")
+            headers = {"anthropic-workspace-id": ws} if ws else None
+            self._client = anthropic.Anthropic(default_headers=headers)
         return self._client
 
     def cost(self, model, usage_in, usage_out):
