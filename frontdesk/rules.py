@@ -98,6 +98,22 @@ def check_fit(opp, minutes_per_week, remote_only, rules):
     return True, ""
 
 
+def shortlist(signup, opps, fit_rules):
+    """Open opportunities whose skills match words in the person's own text,
+    using the word list in settings.json (fit_rules.skill_words). Each word
+    matches at the start of a word, so "car" does not match "healthcare".
+    Remote ones first."""
+    words = fit_rules.get("skill_words", {})
+    text = norm(" ".join(filter(None, (signup.get("skills_free_text"), signup.get("interests_free_text"),
+                                       signup.get("availability_free_text")))))
+    picked = []
+    for o in opps:
+        skills = [k.strip().lower() for k in (o.get("skills") or "").split(";") if k.strip()]
+        if any(any(re.search(r"(?<![a-z])" + re.escape(w), text) for w in words.get(k, [k])) for k in skills):
+            picked.append(o)
+    return sorted(picked, key=lambda o: (not o["remote_ok"], o["minutes_needed"]))
+
+
 def quote_found(quote, text):
     q = norm(quote).strip(" .\"'")
     return len(q) >= 3 and q in norm(text)

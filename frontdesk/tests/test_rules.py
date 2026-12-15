@@ -50,6 +50,15 @@ class Rules(unittest.TestCase):
         self.assertFalse(rules.check_fit(dict(opp, minutes_needed=20), None, True, {"respect_remote_only": True})[0])
         self.assertTrue(rules.check_fit(dict(opp, minutes_needed=20, remote_ok=True), 40, True, {})[0])
 
+    def test_shortlist_matches_skills_at_word_starts(self):
+        from frontdesk import settings
+        opps = [{"opp_id": "T", "skills": "Spanish;translation", "remote_ok": True, "minutes_needed": 30},
+                {"opp_id": "D", "skills": "driving", "remote_ok": False, "minutes_needed": 60}]
+        rules_cfg = settings.load()["fit_rules"]
+        self.assertEqual([o["opp_id"] for o in rules.shortlist(BY_ID["SU-0001"], opps, rules_cfg)], ["T"])
+        healthcare = dict(BY_ID["SU-ALEX"], interests_free_text="affirming healthcare")
+        self.assertNotIn("D", [o["opp_id"] for o in rules.shortlist(healthcare, opps, rules_cfg)])
+
     def test_quote_must_be_their_words(self):
         self.assertTrue(rules.quote_found("good at catching typos", rules.free_text(BY_ID["SU-ALEX"])))
         self.assertFalse(rules.quote_found("loves spreadsheets", rules.free_text(BY_ID["SU-ALEX"])))

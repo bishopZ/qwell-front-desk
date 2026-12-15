@@ -4,14 +4,101 @@
   "model": "claude-haiku-5-5",
   "paused": false,
   "prices_per_million_tokens": {
-    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
-    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
-    "claude-opus-5-5": {"input": 4.00, "output": 20.00}
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "claude-sonnet-5-5": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "claude-opus-5-5": {
+      "input": 4.0,
+      "output": 20.0
+    }
   },
   "fit_rules": {
     "only_open_opportunities": true,
     "respect_remote_only": true,
-    "max_minutes_over_stated_weekly_time": 0
+    "max_minutes_over_stated_weekly_time": 0,
+    "skill_words": {
+      "editing": [
+        "edit",
+        "proofread",
+        "typo",
+        "copy"
+      ],
+      "writing": [
+        "writ",
+        "grant",
+        "copy"
+      ],
+      "research": [
+        "research",
+        "fact-check",
+        "fact check",
+        "look things up",
+        "look up"
+      ],
+      "translation": [
+        "translat",
+        "bilingual",
+        "spanish",
+        "espa\u00f1ol"
+      ],
+      "spanish": [
+        "spanish",
+        "espa\u00f1ol",
+        "bilingual"
+      ],
+      "data entry": [
+        "data entry",
+        "data",
+        "typing",
+        "spreadsheet",
+        "excel"
+      ],
+      "spreadsheets": [
+        "spreadsheet",
+        "excel",
+        "bookkeep",
+        "sheets"
+      ],
+      "photography": [
+        "photo",
+        "camera"
+      ],
+      "greeting people": [
+        "greet",
+        "welcome",
+        "host",
+        "people person"
+      ],
+      "event setup": [
+        "event setup",
+        "setup",
+        "set up",
+        "block part",
+        "events"
+      ],
+      "driving": [
+        "driv",
+        "hatchback",
+        "my car",
+        "a car"
+      ],
+      "none needed": [
+        "happy to learn",
+        "whatever is useful",
+        "not sure yet",
+        "anything"
+      ]
+    }
   },
-  "example_monthly_volume": {"signups": 40, "gifts": 60, "emails_read": 30, "digests": 4}
+  "example_monthly_volume": {
+    "signups": 40,
+    "gifts": 60,
+    "emails_read": 30,
+    "digests": 4
+  }
 }

@@ -7,13 +7,13 @@ SIGN_OFF = {"en": "The QWELL team", "es": "El equipo de QWELL"}
 FOOTER = {
     "en": ("You're getting this because you {why}. To get fewer emails or none, reply \"stop\".\n"
            "QWELL Community Foundation, Austin, Texas. team@qwell.example"),
-    "es": ("Recibes este mensaje porque {why}. Para recibir menos correos o ninguno, responde \"stop\".\n"
+    "es": ("Recibe este mensaje porque {why}. Para recibir menos correos o ninguno, responda \"stop\".\n"
            "QWELL Community Foundation, Austin, Texas. team@qwell.example"),
 }
 
 WHY = {
-    "volunteer": {"en": "offered to help QWELL", "es": "te ofreciste como voluntario o voluntaria de QWELL"},
-    "gift": {"en": "gave to QWELL", "es": "hiciste un donativo a QWELL"},
+    "volunteer": {"en": "offered to help QWELL", "es": "se ofreció como voluntario o voluntaria de QWELL"},
+    "gift": {"en": "gave to QWELL", "es": "hizo un donativo a QWELL"},
 }
 
 FOOTER_MARK = "QWELL Community Foundation, Austin, Texas."

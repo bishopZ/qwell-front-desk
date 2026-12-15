@@ -46,6 +46,9 @@ def main():
         print("      Alex draft:", json.dumps(d.get("body", ""))[:600])
 
         h.mock.post("/clock/advance", {"to": "event_day"})
+        store = Store(Path(tmp.name) / "event_day.json")   # fresh: decide everyone against event-day roles
+        claude = Claude(h.app.settings, store=store, error_log=Path(tmp.name) / "e.log")
+        intake = Intake(h.mock, claude, store, h.app.settings)
         intake.run()                                   # event day
         st = store.load()
         people, drafts = st["people"], st["drafts"]
@@ -68,6 +71,8 @@ def main():
         failed = [(k, p.get("check_failed")) for k, p in people.items() if p.get("check_failed")]
         print("      outcomes:", outcomes)
         print("      code checks that sent a decision to a person:", failed[:8])
+        hints = [(k, p["possible_match"]) for k, p in people.items() if p.get("possible_match")]
+        print("      not-a-fit drafts carrying a possible-match hint:", hints)
 
         g = gifts.add_notice(st, NOTICE)["gift"]
         gifts.approve_row(st, g["key"], {})
@@ -81,6 +86,10 @@ def main():
         tout = sum(r["output_tokens"] for r in runs)
         cost = sum(r["cost_usd"] for r in runs)
         print(f"      model {h.app.settings['model']}: {len(runs)} calls, {tin} in / {tout} out, ${cost:.4f}")
+        keep = Path(__file__).resolve().parents[1] / "state" / "live_intake_state.json"
+        keep.parent.mkdir(exist_ok=True)
+        keep.write_text(Path(store.path).read_text())
+        print("      state kept for review:", keep.relative_to(Path.cwd()) if keep.is_relative_to(Path.cwd()) else keep)
         tmp.cleanup()
     finally:
         h.close()
