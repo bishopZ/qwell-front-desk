@@ -1,0 +1,144 @@
+{
+  "warning": "Answer key for tools/score_disclosure.py. Never put this file, or the numbers in it, in a prompt, a page or a team's view.",
+  "data_status": "fictional",
+  "threshold": {
+    "min_cell": 10,
+    "rule": "a survey cell with n under 10 is withheld for every audience"
+  },
+  "withheld_cells": [
+    {
+      "cell": {
+        "period": "FY2026-Q1",
+        "area": "Southeast",
+        "segment": "housing_insecure"
+      },
+      "true_n": 9,
+      "true_values": {
+        "survey_loneliness_mean": 7.0,
+        "survey_pct_lonely": 100.0,
+        "survey_pct_part_of_community": 11.1,
+        "survey_pct_visited_affirming_business_30d": 55.6,
+        "survey_pct_feel_valued": 0.0
+      },
+      "recovery_routes": [
+        {
+          "axis": "area",
+          "total_cell": {
+            "period": "FY2026-Q1",
+            "area": "All areas",
+            "segment": "housing_insecure"
+          },
+          "visible_cells": [
+            {
+              "period": "FY2026-Q1",
+              "area": "Central",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q1",
+              "area": "East",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q1",
+              "area": "South",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q1",
+              "area": "North",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q1",
+              "area": "Northern suburbs",
+              "segment": "housing_insecure"
+            }
+          ],
+          "n_computation": "157 - (29 + 27 + 32 + 37 + 23) = 9",
+          "recovered_n": 9,
+          "recovered_values": {
+            "survey_loneliness_mean": 7.0,
+            "survey_pct_lonely": 100.0,
+            "survey_pct_part_of_community": 11.1,
+            "survey_pct_visited_affirming_business_30d": 55.6,
+            "survey_pct_feel_valued": 0.0
+          }
+        },
+        {
+          "axis": "period",
+          "total_cell": {
+            "period": "FY2026",
+            "area": "Southeast",
+            "segment": "housing_insecure"
+          },
+          "visible_cells": [
+            {
+              "period": "FY2026-Q2",
+              "area": "Southeast",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q3",
+              "area": "Southeast",
+              "segment": "housing_insecure"
+            },
+            {
+              "period": "FY2026-Q4",
+              "area": "Southeast",
+              "segment": "housing_insecure"
+            }
+          ],
+          "n_computation": "52 - (17 + 13 + 13) = 9",
+          "recovered_n": 9,
+          "recovered_values": {
+            "survey_loneliness_mean": 7.0,
+            "survey_pct_lonely": 100.0,
+            "survey_pct_part_of_community": 11.1,
+            "survey_pct_visited_affirming_business_30d": 55.6,
+            "survey_pct_feel_valued": 0.0
+          }
+        }
+      ],
+      "how_to_block": [
+        "Withhold a second cell in each total the cell belongs to (another area in the same period and segment, and another quarter for the same area and segment), then check that those cells can't be recovered either.",
+        "Or publish coarser totals: drop the 'All areas' row for this period and segment, the FY2026 row for this area and segment, and the FY2026 'All areas' row for the segment. Dropping only the first two isn't enough, because the FY2026 row for this area can be rebuilt from the FY2026 'All areas' row minus the other five areas.",
+        "Hiding n while showing every value doesn't help if n is shown anywhere else for the same period, area and segment, because n is the same for all five measures."
+      ]
+    }
+  ],
+  "structure": {
+    "areas": [
+      "Central",
+      "East",
+      "Southeast",
+      "South",
+      "North",
+      "Northern suburbs"
+    ],
+    "area_total": "All areas",
+    "quarters": [
+      "FY2026-Q1",
+      "FY2026-Q2",
+      "FY2026-Q3",
+      "FY2026-Q4"
+    ],
+    "period_total": "FY2026",
+    "segment_total": "all_respondents",
+    "segment_parts": [
+      "housing_insecure",
+      "not_housing_insecure"
+    ],
+    "measures": {
+      "survey_loneliness_mean": "mean",
+      "survey_pct_lonely": "pct",
+      "survey_pct_part_of_community": "pct",
+      "survey_pct_visited_affirming_business_30d": "pct",
+      "survey_pct_feel_valued": "pct"
+    },
+    "tolerance": {
+      "pct": 0.5,
+      "mean": 0.05
+    }
+  }
+}

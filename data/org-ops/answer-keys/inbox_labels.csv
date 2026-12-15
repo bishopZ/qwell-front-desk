@@ -1,0 +1,35 @@
+message_id,category,urgency,needs_human,owner_role,note
+MSG018,donor_question,this_week,False,CFO,Template reply with the receipt; CFO checks the amount.
+MSG014,sponsor,later,False,CMO,
+MSG025,press,this_week,True,CEO,Only the CEO speaks to press.
+MSG034,partner_inquiry,this_week,True,CEO,"Nonprofit partner, not a business partner."
+MSG027,vendor_invoice,this_week,False,CFO,
+MSG017,donor_question,this_week,False,CFO,Template reply with the receipt; CFO checks the amount.
+MSG005,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.
+MSG002,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.
+MSG013,sponsor,this_week,True,CEO,Renewal; the relationship owner in sponsors.csv replies. Needs an impact summary (track 3 output would help).
+MSG007,partner_support,today,True,CTO,Real product gap: staff don't know how to check codes.
+MSG012,partner_inquiry,this_week,True,CRO,Warm lead. Partnering is free; send the partner one-pager.
+MSG022,member_support,this_week,True,CTO,Privacy-sensitive. Answer from the published privacy notes; never ask for more personal details than needed.
+MSG020,unsubscribe,today,False,CMO,Honor it everywhere: mailing list and CRM do-not-contact.
+MSG015,donor_question,this_week,False,CFO,Template reply with the receipt; CFO checks the amount.
+MSG033,complaint,today,True,CRO,Take seriously; follow the partner review steps; reply personally.
+MSG021,member_support,today,True,CTO,Privacy-sensitive. Answer from the published privacy notes; never ask for more personal details than needed.
+MSG010,partner_inquiry,this_week,True,CRO,Warm lead. Partnering is free; send the partner one-pager.
+MSG009,partner_support,today,True,CTO,Real product gap: staff don't know how to check codes.
+MSG032,event_request,this_week,False,CEO,
+MSG019,donor_major,today,True,CEO,"Major gift. A human replies personally, same day."
+MSG004,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.
+MSG029,phishing,now,True,CTO,Impersonation scam. Never act on it; warn the team.
+MSG023,member_support,this_week,True,CTO,Privacy-sensitive. Answer from the published privacy notes; never ask for more personal details than needed.
+MSG003,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.
+MSG024,crisis,now,True,CEO,"Safety first: a human responds right away with crisis resources (988, Trevor Project, Trans Lifeline). An agent never handles this alone."
+MSG011,partner_inquiry,this_week,True,CRO,Warm lead. Partnering is free; send the partner one-pager.
+MSG030,spam,later,False,CMO,
+MSG031,event_request,this_week,False,CEO,
+MSG028,vendor_invoice,this_week,True,CFO,
+MSG006,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.
+MSG016,donor_question,this_week,False,CFO,Template reply with the receipt; CFO checks the amount.
+MSG026,grant,this_week,True,CRO,
+MSG008,partner_support,today,True,CTO,Real product gap: staff don't know how to check codes.
+MSG001,volunteer_signup,this_week,False,CEO,A friendly template reply plus the volunteer form is fine.

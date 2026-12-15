@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QWELL volunteer front desk</title>
+<style>
+  :root { --ink:#1f1d2b; --muted:#5b5870; --line:#d9d6e6; --bg:#f7f7fb; --card:#fff; --accent:#5b2a86; --warn:#a23b00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; }
+  h1 { font-size:18px; margin:0 0 6px; }
+  .strip { display:flex; flex-wrap:wrap; gap:18px; color:var(--muted); font-size:14px; }
+  .strip b { color:var(--ink); font-size:16px; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; }
+  nav button { font:inherit; border:1px solid var(--line); border-bottom:none; background:#eceaf4; padding:8px 14px; border-radius:8px 8px 0 0; cursor:pointer; color:var(--ink); }
+  nav button[aria-selected="true"] { background:var(--card); font-weight:600; }
+  nav button:focus-visible, button:focus-visible, select:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  main { background:var(--card); margin:0 20px 20px; border:1px solid var(--line); border-radius:0 8px 8px 8px; padding:18px; min-height:300px; }
+  .counts { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:12px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .tile .n { font-size:28px; font-weight:700; }
+  .muted { color:var(--muted); }
+  .err { color:var(--warn); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  button.act { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  select { font:inherit; padding:5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>QWELL volunteer front desk</h1>
+  <div class="strip" aria-live="polite">
+    <span>Clock: <b id="clock">…</b></span>
+    <span>Waiting on a reply: <b id="h-waiting">…</b></span>
+    <span>Needs you: <b id="h-needs">…</b></span>
+    <span>Stuck: <b id="h-stuck">…</b></span>
+    <span id="h-paused"></span>
+  </div>
+</header>
+<nav role="tablist" aria-label="Views">
+  <button role="tab" aria-selected="false" data-tab="needs">Needs you</button>
+  <button role="tab" aria-selected="false" data-tab="board">Board</button>
+  <button role="tab" aria-selected="true" data-tab="counts">Counts</button>
+  <button role="tab" aria-selected="false" data-tab="pulse">Pulse</button>
+  <button role="tab" aria-selected="false" data-tab="gifts">Gifts</button>
+</nav>
+<main id="view" role="tabpanel" tabindex="0"></main>
+<script>
+const state = { data: null, tab: "counts" };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.detail ? JSON.stringify(j.detail) : j.error);
+  return j;
+}
+
+const views = {
+  counts(d) {
+    const c = d.counts, names = {active:"Active", inactive:"Inactive", never_activated:"Never activated", paused:"Paused", withdrawn:"Withdrawn"};
+    const opts = d.clock.jumps.map(j => `<option value="${esc(j)}">${esc(j)}</option>`).join("");
+    return `<div class="row"><label for="jump">Move the scenario clock to</label>
+      <select id="jump">${opts}</select><button class="act" id="go">Move</button>
+      <span class="muted">The clock only moves forward.</span></div>
+      <div class="counts">${Object.keys(names).map(k => `<div class="tile"><div class="n">${esc(c[k])}</div>${names[k]}</div>`).join("")}</div>
+      <p class="muted">As of ${esc(d.clock.date)}. Straight from the mock API's /org/activation, not written by a model. ${esc(d.counts_rule)}</p>`;
+  },
+  needs() { return `<p class="muted">Drafts waiting for a person appear here (Task 5).</p>`; },
+  board() { return `<p class="muted">Each person by step appears here (Task 5).</p>`; },
+  pulse() { return `<p class="muted">Work and cost by job appear here (Task 10).</p>`; },
+  gifts() { return `<p class="muted">Paste a gift notice here (Task 3).</p>`; },
+};
+
+function render() {
+  const d = state.data;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === state.tab)));
+  if (!d) return;
+  $("clock").textContent = d.clock.now.replace("T", " ").slice(0, 16);
+  $("h-waiting").textContent = d.header.waiting_on_reply;
+  $("h-needs").textContent = d.header.needs_you;
+  $("h-stuck").textContent = d.header.stuck;
+  $("h-paused").innerHTML = d.paused ? '<b class="err">Paused</b>' : "";
+  $("view").innerHTML = views[state.tab](d);
+  const go = $("go");
+  if (go) go.onclick = async () => { try { await api("/api/clock/advance", {to: $("jump").value}); await load(); } catch (e) { alert(e.message); } };
+}
+
+async function load() {
+  try { state.data = await api("/api/state"); render(); }
+  catch (e) { $("view").innerHTML = `<p class="err">Can't reach the mock API. Start it with <code>python mock-api/server.py</code>. (${esc(e.message)})</p>`; }
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "mock_api": "http://127.0.0.1:8787",
+  "port": 8788,
+  "model": "claude-haiku-5-5",
+  "paused": false,
+  "prices_per_million_tokens": {
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+    "claude-opus-5-5": {"input": 4.00, "output": 20.00}
+  },
+  "fit_rules": {
+    "only_open_opportunities": true,
+    "respect_remote_only": true,
+    "max_minutes_over_stated_weekly_time": 0
+  },
+  "example_monthly_volume": {"signups": 40, "gifts": 60, "emails_read": 30, "digests": 4}
+}
