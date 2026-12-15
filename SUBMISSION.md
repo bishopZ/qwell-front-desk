@@ -34,7 +34,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
 
 ## 3. How another volunteer runs it
 
-- **What they need:** Python 3.10 or newer, the `anthropic` package, and a Claude API key.
+- **What they need:** Python 3.10 or newer, the `anthropic` package, and a Claude API key. On a Mac, the built-in `python3` is 3.9: install 3.12 or newer from python.org (or `brew install python@3.12`) and run the commands below with `python3.12` in place of `python3`.
 - **Setup from a fresh clone:**
   ```
   git clone https://github.com/bishopZ/qwell-front-desk.git

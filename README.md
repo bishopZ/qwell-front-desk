@@ -6,6 +6,8 @@ Built at the QWELL × Claude Code Impact Lab, Austin, December 14, 2026, on Trac
 
 ## Run it
 
+On a Mac, the built-in `python3` is 3.9, which is too old for the Claude SDK. Install Python 3.12 or newer from python.org (or `brew install python@3.12`) and use it by name, for example `python3.12 -m pip ...` and `python3.12 -m frontdesk serve`.
+
 ```
 python3 -m pip install -r frontdesk/requirements.txt    # Python 3.10 or newer
 echo "ANTHROPIC_API_KEY=sk-ant-..." > .env               # add ANTHROPIC_WORKSPACE_ID=... if your key needs it
