@@ -12,6 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from frontdesk import settings as settings_mod
+from frontdesk.claude import Claude
 from frontdesk.mockapi import MockAPI
 from frontdesk.server import App, make_handler
 from frontdesk.store import Store
@@ -31,7 +32,7 @@ def wait_for(url, seconds=10):
 
 
 class Harness:
-    def __init__(self, mock_port=8797, app_port=8798, app_cls=App):
+    def __init__(self, mock_port=8797, app_port=8798, app_cls=App, fake_client=None):
         self.mock_port, self.app_port = mock_port, app_port
         self.mock_proc = subprocess.Popen(
             [sys.executable, str(REPO / "mock-api" / "server.py"), "--port", str(mock_port)],
@@ -41,13 +42,17 @@ class Harness:
         cfg = settings_mod.load()
         cfg["mock_api"] = f"http://127.0.0.1:{mock_port}"
         self.mock = MockAPI(cfg["mock_api"])
-        self.app = app_cls(settings=cfg, store=Store(Path(self.tmp.name) / "state.json"), mock=self.mock)
+        store = Store(Path(self.tmp.name) / "state.json")
+        claude = Claude(cfg, store=store, client=fake_client, error_log=Path(self.tmp.name) / "errors.log") \
+            if fake_client is not None else None
+        self.app = app_cls(settings=cfg, store=store, mock=self.mock, claude=claude)
         self.httpd = ThreadingHTTPServer(("127.0.0.1", app_port), make_handler(self.app))
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
-    def get(self, path):
+    def get(self, path, raw=False):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.app_port}{path}", timeout=10) as r:
-            return json.loads(r.read())
+            data = r.read()
+            return data.decode() if raw else json.loads(data)
 
     def post(self, path, body):
         req = urllib.request.Request(f"http://127.0.0.1:{self.app_port}{path}",

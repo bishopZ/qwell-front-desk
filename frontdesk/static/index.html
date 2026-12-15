@@ -71,7 +71,31 @@ const views = {
   needs() { return `<p class="muted">Drafts waiting for a person appear here (Task 5).</p>`; },
   board() { return `<p class="muted">Each person by step appears here (Task 5).</p>`; },
   pulse() { return `<p class="muted">Work and cost by job appear here (Task 10).</p>`; },
-  gifts() { return `<p class="muted">Paste a gift notice here (Task 3).</p>`; },
+  gifts(d) {
+    const g = state.gifts || {gifts:[], total:0};
+    const rows = g.gifts.map(x => {
+      const ty = x.thank_you;
+      const dup = x.duplicates_seen ? `<p class="err"><b>Duplicate:</b> this notice was pasted ${x.duplicates_seen} more time(s). It is counted once.</p>` : "";
+      const fields = ["date","donor","amount","purpose","reference"].map(f =>
+        `<label>${f}<br><input data-k="${esc(x.key)}" data-f="${f}" value="${esc(x[f])}" ${x.status==="approved"?"disabled":""}></label>`).join(" ");
+      const tyHtml = ty ? `<h3>Thank-you draft ${ty.status==="approved"?"(approved)":""}</h3>
+        <label>Subject<br><input id="tys-${esc(x.key)}" value="${esc(ty.subject)}" style="width:100%"></label>
+        <label>Body<br><textarea id="tyb-${esc(x.key)}" rows="9" style="width:100%">${esc(ty.body)}</textarea></label>
+        <p class="muted">${ty.names_purpose ? "Names the stated purpose." : '<span class="err">Does not name the stated purpose yet.</span>'}
+          ${ty.required_lines ? "Says it is from QWELL and how to opt out." : '<span class="err">Missing the QWELL or opt-out lines.</span>'}</p>
+        <button class="act" data-ty="${esc(x.key)}">${ty.status==="approved"?"Save changes":"Approve thank-you"}</button>` : "";
+      return `<section class="tile" style="margin-bottom:14px">
+        <div class="row"><div><b>Source</b><br><code>${esc(x.source)}</code></div></div>
+        ${dup}<div class="row">${fields}</div>
+        ${x.status==="approved" ? '<p class="muted">Row approved.</p>' : `<button class="act" data-approve="${esc(x.key)}">Approve row and draft thank-you</button>`}
+        ${tyHtml}</section>`;
+    }).join("");
+    return `<label for="notice">Paste a gift notice</label><br>
+      <textarea id="notice" rows="2" style="width:100%">Dec 10, 2026. Juniper Circle gave $250 for volunteer training. Gift reference DEMO-017.</textarea>
+      <div class="row"><button class="act" id="add-gift">Add notice</button>
+      <a href="/api/gifts.csv" download="gifts.csv">Download approved gifts (CSV)</a>
+      <span>Approved total: <b>$${esc(g.total)}</b></span></div>${rows || '<p class="muted">No gifts yet.</p>'}`;
+  },
 };
 
 function render() {
@@ -84,12 +108,29 @@ function render() {
   $("h-stuck").textContent = d.header.stuck;
   $("h-paused").innerHTML = d.paused ? '<b class="err">Paused</b>' : "";
   $("view").innerHTML = views[state.tab](d);
+  wireGifts();
   const go = $("go");
   if (go) go.onclick = async () => { try { await api("/api/clock/advance", {to: $("jump").value}); await load(); } catch (e) { alert(e.message); } };
 }
 
+function wireGifts() {
+  const add = $("add-gift");
+  if (add) add.onclick = async () => { try { const r = await api("/api/gifts", {text: $("notice").value});
+      if (r.duplicate) alert("Duplicate: this gift reference is already on the list. It is counted once."); await load(); } catch (e) { alert(e.message); } };
+  document.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.approve, edits = {};
+    document.querySelectorAll(`input[data-k="${k}"]`).forEach(i => edits[i.dataset.f] = i.value);
+    b.disabled = true; b.textContent = "Drafting thank-you…";
+    try { await api(`/api/gifts/${k}/approve`, edits); } catch (e) { alert(e.message); }
+    await load(); });
+  document.querySelectorAll("[data-ty]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.ty;
+    try { await api(`/api/gifts/${k}/thank-you`, {subject: $("tys-"+k).value, body: $("tyb-"+k).value, approve: true}); } catch (e) { alert(e.message); }
+    await load(); });
+}
+
 async function load() {
-  try { state.data = await api("/api/state"); render(); }
+  try { state.data = await api("/api/state"); state.gifts = await api("/api/gifts"); render(); }
   catch (e) { $("view").innerHTML = `<p class="err">Can't reach the mock API. Start it with <code>python mock-api/server.py</code>. (${esc(e.message)})</p>`; }
 }
 
