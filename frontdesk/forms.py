@@ -12,12 +12,14 @@ INTAKE_DECISION = {
             "reason": {"type": "string", "description": "One plain sentence for the volunteer manager."},
             "opp_id": {"type": "string", "description": "One of the candidate opportunity ids, or empty."},
             "language": {"type": "string", "description": "Language the person wrote in, as a code such as en or es."},
+            "person_minutes_per_week": {"type": ["integer", "null"], "description": "Weekly minutes the person says they have, or null if they don't say."},
+            "remote_only": {"type": "boolean", "description": "True if the person can only help remotely."},
             "needs_person_reason": {"type": "string", "description": "Why a person must handle this, or empty."},
             "draft_subject": {"type": "string"},
             "draft_body": {"type": "string"},
         },
-        "required": ["outcome", "reason_quote", "reason", "opp_id", "language", "needs_person_reason",
-                     "draft_subject", "draft_body"],
+        "required": ["outcome", "reason_quote", "reason", "opp_id", "language", "person_minutes_per_week",
+                     "remote_only", "needs_person_reason", "draft_subject", "draft_body"],
     },
 }
 

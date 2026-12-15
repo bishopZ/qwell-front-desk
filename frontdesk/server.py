@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from . import gifts as gifts_mod
 from . import settings as settings_mod
 from .claude import Claude, ClaudeError
+from .jobs.intake import Intake
 from .mockapi import MockAPI, MockAPIError
 from .store import Store
 
@@ -27,7 +28,10 @@ class App:
         self.claude = claude or Claude(self.settings, store=self.store, clock=self.now)
         self.get_routes = {"/api/state": self.state, "/api/gifts": self.gifts_list,
                            "/api/gifts.csv": self.gifts_csv}
-        self.post_routes = {"/api/clock/advance": self.clock_advance, "/api/gifts": self.gift_add}
+        self.settings_path = settings_mod.SETTINGS_PATH
+        self.post_routes = {"/api/clock/advance": self.clock_advance, "/api/gifts": self.gift_add,
+                            "/api/run": self.run, "/api/pause": self.pause}
+        self.get_routes["/api/people"] = self.people
         # (regex, handler) for paths with an id in them
         self.post_patterns = [
             (re.compile(r"^/api/gifts/([A-Za-z0-9-]+)/approve$"), self.gift_approve),
@@ -65,6 +69,22 @@ class App:
             "paused": self.settings.get("paused", False),
             "model": self.settings.get("model"),
         }
+
+    # Jobs
+    def run(self, body=None):
+        return {"intake": Intake(self.mock, self.claude, self.store, self.settings).run()}
+
+    def pause(self, body):
+        """FR-16: one switch stops all agent drafting. Queued drafts stay queued."""
+        self.settings["paused"] = bool((body or {}).get("paused"))
+        cfg = settings_mod.load(self.settings_path)
+        cfg["paused"] = self.settings["paused"]
+        settings_mod.save(cfg, self.settings_path)
+        return {"paused": self.settings["paused"]}
+
+    def people(self):
+        st = self.store.load()
+        return {"people": st["people"], "drafts": st["drafts"]}
 
     # Gifts (FR-15, the track's minimum demo)
     def gifts_list(self):

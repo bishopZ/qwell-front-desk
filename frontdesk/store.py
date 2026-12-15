@@ -36,6 +36,22 @@ class Store:
                 f.write("\n")
             tmp.replace(self.path)
 
+    def update(self, fn):
+        """Load, apply fn(state), save, all under one lock. Returns fn's result."""
+        with _lock:
+            state = empty()
+            if self.path.exists():
+                with open(self.path, encoding="utf-8") as f:
+                    state = json.load(f)
+            result = fn(state)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(state, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            tmp.replace(self.path)
+            return result
+
     def reset(self):
         self.save(empty())
 

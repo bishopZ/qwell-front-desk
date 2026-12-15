@@ -138,8 +138,6 @@ class Claude:
         u = getattr(resp, "usage", None)
         tin = getattr(u, "input_tokens", 0) or 0
         tout = getattr(u, "output_tokens", 0) or 0
-        state = self.store.load()
-        state["runs"].append({"at": self.clock() if self.clock else None, "job": job, "model": model,
-                              "input_tokens": tin, "output_tokens": tout,
-                              "cost_usd": self.cost(model, tin, tout)})
-        self.store.save(state)
+        run = {"at": self.clock() if self.clock else None, "job": job, "model": model,
+               "input_tokens": tin, "output_tokens": tout, "cost_usd": self.cost(model, tin, tout)}
+        self.store.update(lambda state: state["runs"].append(run))
