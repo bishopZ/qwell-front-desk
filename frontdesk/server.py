@@ -276,12 +276,11 @@ def make_handler(app):
             except MockAPIError as e:
                 return self._send(HTTPStatus.BAD_GATEWAY,
                                   {"error": "mock_api", "status": e.status, "detail": e.body})
-            except ConnectionError:
-                return self._send(HTTPStatus.BAD_GATEWAY, {"error": "mock_api_unreachable"})
-            except OSError:
+            except OSError as e:
                 return self._send(HTTPStatus.BAD_GATEWAY,
                                   {"error": "mock_api_unreachable",
-                                   "detail": "Start it with: python mock-api/server.py"})
+                                   "detail": f"{type(e).__name__}: {e}. Is the mock API running at "
+                                             f"{app.mock.base}? Start it with: python3 mock-api/server.py"})
             except ValueError as e:
                 return self._send(400, {"error": "bad_request", "detail": str(e)})
 
