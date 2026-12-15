@@ -95,6 +95,14 @@
       ]
     }
   },
+  "onboarding_targets": {
+    "agreement_sent_days_after_welcome": 2,
+    "agreement_reminder_after_days": 5,
+    "agreement_signed_days_after_sent": 7,
+    "workspace_invite_days_after_signed": 0,
+    "first_task_offered_days_after_signup": 7,
+    "checkin_days_after_first_task": 3
+  },
   "example_monthly_volume": {
     "signups": 40,
     "gifts": 60,

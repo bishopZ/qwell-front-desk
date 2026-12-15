@@ -6,18 +6,16 @@ from pathlib import Path
 
 from frontdesk import settings as settings_mod
 from frontdesk.messages import has_required_lines
-from frontdesk.tests.fakes import FakeClient
+from frontdesk.tests.fakes import FakeClient, block, other_forms
 from frontdesk.tests.helpers import Harness
-
-
-def block(content, label):
-    m = re.search(rf'<untrusted_input source="{label}">\n(.*?)\n</untrusted_input>', content, re.S)
-    return m.group(1) if m else ""
 
 
 def scripted(kw):
     """A stand-in for the model: editing skills get the open editing role,
-    Spanish gets a Spanish draft, everyone else is not a fit right now."""
+    Spanish gets a Spanish draft, everyone else is not a fit right now.
+    Onboarding forms get the answers in fakes.other_forms."""
+    if kw["tool_choice"]["name"] != "intake_decision":
+        return other_forms(kw)
     content = kw["messages"][0]["content"]
     skills = block(content, "skills")
     avail = block(content, "availability")
@@ -35,7 +33,7 @@ def scripted(kw):
         return {"outcome": "move_forward", "reason_quote": quote, "reason": "Editing fits.",
                 "opp_id": opp.group(1), "language": "en", "person_minutes_per_week": minutes,
                 "remote_only": False, "needs_person_reason": "", "draft_subject": "Thank you",
-                "draft_body": "Hi, thank you for offering to help. Could you proofread for us?\n\nThe QWELL team"}
+                "draft_body": "Hi, thank you for offering to help. Could you proofread for us? We'll send a short volunteer agreement next.\n\nThe QWELL team"}
     return {"outcome": "not_a_fit_right_now", "reason_quote": quote, "reason": "No matching role now.",
             "opp_id": "", "language": "es" if spanish else "en", "person_minutes_per_week": minutes,
             "remote_only": False, "needs_person_reason": "", "draft_subject": "Gracias" if spanish else "Thank you",
@@ -128,13 +126,16 @@ class IntakeAtEventDay(unittest.TestCase):
         calls = len(self.fake.requests)
         status, r = self.h.post("/api/run", {})
         self.assertEqual(r["intake"]["drafts"], 0)
+        self.assertEqual(r["onboarding"]["drafts"], 0)
+        self.assertEqual(r["onboarding"]["emails_read"], 0)
         self.assertEqual(len(self.h.get("/api/people")["drafts"]), before)
         self.assertEqual(len(self.fake.requests), calls)
 
     def test_runs_recorded_per_call(self):
         runs = self.h.app.store.load()["runs"]
         self.assertEqual(len(runs), len(self.fake.requests))
-        self.assertTrue(all(r["job"] == "intake" for r in runs))
+        self.assertTrue(all(r["job"] in ("intake", "onboarding") for r in runs))
+        self.assertTrue(any(r["job"] == "intake" for r in runs))
 
 
 class FlagWins(unittest.TestCase):

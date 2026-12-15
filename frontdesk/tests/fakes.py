@@ -1,6 +1,36 @@
 """A stand-in for the Anthropic client, so tests run without a key."""
 
+import re
 from types import SimpleNamespace
+
+
+def block(content, label):
+    m = re.search(rf'<untrusted_input source="{label}">\n(.*?)\n</untrusted_input>', content, re.S)
+    return m.group(1) if m else ""
+
+
+def other_forms(kw):
+    """Stand-in answers for the onboarding forms. The email reader is written
+    to misbehave the way a model might: its summary of the survey email
+    repeats the survey, so the code filter has something to catch."""
+    name = kw["tool_choice"]["name"]
+    content = kw["messages"][0]["content"]
+    if name == "read_email":
+        body = block(content, "email_body")
+        low = body.lower()
+        m = re.search(r"about (\d+) minutes a week", low)
+        pause = ["fundraising_appeals"] if "pause the fundraising" in low else []
+        summary = ("Filled out the GREATER wellbeing survey." if "survey" in low else
+                   "Has about 15 minutes a week now." if m else "Asked to pause fundraising emails." if pause else "")
+        return {"minutes_per_week": int(m.group(1)) if m else None, "pause_purposes": pause, "resume_purposes": [],
+                "needs_person_reason": "Asks for a 2026 gift summary." if "summary of what i gave" in low else "",
+                "summary": summary}
+    if name == "draft_message":
+        title = re.search(r"^task_title: (.*)$", content, re.M)
+        return {"subject": "From QWELL",
+                "body": "Hi, " + (f"would you like this task: {title.group(1)}?" if title else "thank you.")
+                        + "\n\nThe QWELL team"}
+    return {}
 
 
 class FakeClient:

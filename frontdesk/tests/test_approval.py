@@ -23,7 +23,7 @@ class Approval(unittest.TestCase):
         data = self.h.get("/api/people")
         for sid, p in data["people"].items():
             d = data["drafts"].get(p.get("draft") or "")
-            if p["outcome"] == outcome and d and d["status"] == "pending":
+            if p["outcome"] == outcome and d and d["status"] == "pending" and not p.get("stuck"):
                 return sid, d
         self.fail(f"no pending {outcome} draft")
 
@@ -68,7 +68,7 @@ class Approval(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn(sid, [i["person"] for i in self.h.get("/api/board")["needs_you"]])
         self.h.post(f"/api/people/{sid}/handled", {"note": "called"})
-        self.assertNotIn(sid, [i["person"] for i in self.h.get("/api/board")["needs_you"]])
+        self.assertNotIn(sid, [i["person"] for i in self.h.get("/api/board")["needs_you"] if i["job"] == "Intake"])
 
     def test_5_outbox_refusal_blocks_the_draft(self):
         # Alex paused fundraising appeals on Dec 8; a draft with that purpose must be refused.
@@ -92,11 +92,17 @@ class Approval(unittest.TestCase):
         signups = self.h.mock.get("/org/signups")
         self.assertEqual(sorted(seen), sorted(s["signup_id"] for s in signups))   # each exactly once
         data = self.h.get("/api/people")
-        expected = sum(1 for d in data["drafts"].values()
-                       if d["status"] in ("pending", "blocked", "rejected")
+        expected = sum(1 for d in data["drafts"].values() if d.get("job") == "intake"
+                       and d["status"] in ("pending", "blocked", "rejected")
                        and not data["people"][d["person"]].get("handled"))
+        expected += sum(1 for d in data["drafts"].values()
+                        if d.get("job") == "onboarding" and d["status"] in ("pending", "blocked"))
         expected += sum(1 for p in data["people"].values()
                         if p["outcome"] == "needs_a_person" and not p.get("draft") and not p.get("handled"))
+        expected += sum(1 for p in data["people"].values()   # onboarding: stuck, not yet taken by a person
+                        if p.get("stuck") and p.get("stuck_ack") != p["stuck"]["key"])
+        st = self.h.app.store.load()
+        expected += sum(1 for r in st.get("inbox", {}).values() if r.get("needs_person") and not r.get("handled"))
         self.assertEqual(len(board["needs_you"]), expected)
         self.assertEqual(board["header"]["needs_you"], expected)
         self.assertFalse(board["mock_restarted"])

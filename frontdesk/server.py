@@ -11,8 +11,10 @@ from urllib.parse import urlparse
 from . import gifts as gifts_mod
 from . import settings as settings_mod
 from .claude import Claude, ClaudeError
+from .jobs import onboarding as onboarding_mod
 from .jobs import reporting
 from .jobs.intake import Intake
+from .jobs.onboarding import Onboarding
 from .messages import has_required_lines, with_footer
 from .mockapi import MockAPI, MockAPIError
 from .store import Store
@@ -44,6 +46,7 @@ class App:
             (re.compile(r"^/api/drafts/(DR-\d+)/approve$"), self.draft_approve),
             (re.compile(r"^/api/drafts/(DR-\d+)/reject$"), self.draft_reject),
             (re.compile(r"^/api/people/([A-Za-z0-9-]+)/handled$"), self.person_handled),
+            (re.compile(r"^/api/people/([A-Za-z0-9-]+)/steps$"), self.person_step),
         ]
 
     def now(self):
@@ -86,8 +89,12 @@ class App:
         }
 
     # Jobs
+    def onboarding(self):
+        return Onboarding(self.mock, self.claude, self.store, self.settings)
+
     def run(self, body=None):
-        return {"intake": Intake(self.mock, self.claude, self.store, self.settings).run()}
+        intake = Intake(self.mock, self.claude, self.store, self.settings).run()
+        return {"intake": intake, "onboarding": self.onboarding().run()}
 
     def pause(self, body):
         """FR-16: one switch stops all agent drafting. Queued drafts stay queued."""
@@ -119,6 +126,12 @@ class App:
             d["subject"] = body["subject"]
             d["edited"] = True
         d["required_lines"] = has_required_lines(d["body"])
+        paused = p.get("paused_purposes") or []
+        if d["purpose"] in paused:   # the person paused it in an email the mock may not know about yet
+            d["status"] = "blocked"
+            d["block_reason"] = f"{d['purpose'].replace('_', ' ')} paused in the person's own email."
+            self.store.save(st)
+            return {"draft": d, "blocked": True}
         signup = self.mock.get(f"/org/signups/{sid}")
         channel = d.get("channel", "email")
         to = signup.get("phone") if channel == "sms" else signup.get("email")
@@ -145,8 +158,10 @@ class App:
                 d["assignment_id"] = a["assignment"]["assignment_id"]
             except MockAPIError as e:
                 d["assignment_note"] = (e.body or {}).get("error") if isinstance(e.body, dict) else str(e.body)
+        onboarding_mod.on_approved(st, d, d["approved_at"])
         self.store.save(st)
-        return {"draft": d, "blocked": False}
+        self.onboarding().refresh()
+        return {"draft": self.store.load()["drafts"][did], "blocked": False}
 
     def draft_reject(self, body, did):
         st = self.store.load()
@@ -165,11 +180,42 @@ class App:
         if sid not in st["people"]:
             raise KeyError(sid)
         p = st["people"][sid]
+        body = body or {}
+        if body.get("kind") == "stuck":   # a person took the stuck item; the Board still shows Stuck
+            if p.get("stuck"):
+                p["stuck_ack"] = p["stuck"]["key"]
+                p["stuck_note_by_person"] = body.get("note", "")
+            self.store.save(st)
+            return {"person": p}
+        if body.get("kind") == "email":
+            rec = (st.get("inbox") or {}).get(body.get("message_id") or "")
+            if not rec or rec["person"] != sid:
+                raise KeyError(body.get("message_id"))
+            rec["handled"] = True
+            self.store.save(st)
+            return {"person": p}
         p["handled"] = True
         p["handled_note"] = (body or {}).get("note", "")
         p["handled_at"] = self.now()
         self.store.save(st)
         return {"person": p}
+
+    def person_step(self, body, sid):
+        """Record an onboarding step done outside the front desk, for example the
+        signed agreement or a finished first task (onboarding_steps.json: "Record the signed date")."""
+        body = body or {}
+        step = body.get("step")
+        today = self.mock.clock_date()
+        on = (body.get("on") or today)[:10]
+        try:
+            onboarding_mod.d(on)
+        except ValueError:
+            raise ValueError("on must be a date like 2026-12-14") from None
+        if on > today:
+            raise ValueError(f"{on} is after the scenario clock ({today}).")
+        p = self.store.update(lambda st: onboarding_mod.record_step(st, sid, step, on))
+        self.onboarding().refresh()
+        return {"person": self.store.load()["people"][sid]}
 
     # Gifts (FR-15, the track's minimum demo)
     def gifts_list(self):
@@ -234,7 +280,9 @@ class App:
         to = (body or {}).get("to")
         if not to:
             raise ValueError("Say where to move the clock, for example {\"to\": \"event_day\"}.")
-        return self.mock.post("/clock/advance", {"to": to})
+        out = self.mock.post("/clock/advance", {"to": to})
+        self.onboarding().refresh()   # code only: Stuck and promises follow the clock
+        return out
 
 
 def make_handler(app):

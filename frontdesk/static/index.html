@@ -60,6 +60,8 @@
 <main id="view" role="tabpanel" tabindex="0"></main>
 <script>
 const state = { data: null, tab: "needs" };
+const STEPS = [["agreement_signed", "Agreement signed"], ["workspace_invite", "Workspace invite sent"], ["first_task_done", "First task done"],
+  ["agreement_sent", "Agreement sent"], ["first_task_offered", "First task offered"], ["checkin", "Check-in done"]];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -85,7 +87,7 @@ const views = {
     const b = state.board; if (!b) return "";
     const top = `<div class="row"><button class="act" id="run">Run the front desk</button>
       <button class="ghost" id="pause">${d.paused ? "Resume the agent" : "Pause the agent"}</button>
-      <span class="muted">Run reads new signups and drafts replies. Nothing is sent: approving records the message in the mock outbox.</span></div>
+      <span class="muted">Run reads new signups and emails, drafts replies and onboarding steps, and flags who is stuck. Nothing is sent: approving records the message in the mock outbox.</span></div>
       ${b.mock_restarted ? '<p class="err">The mock API was restarted, so its outbox no longer has messages approved earlier. Use a demo reset to start both over.</p>' : ""}`;
     if (!b.needs_you.length) return top + '<p class="muted">Nothing needs you right now.</p>';
     return top + b.needs_you.map(i => {
@@ -111,8 +113,15 @@ const views = {
       return `<div class="card ${i.urgent ? "urgent" : ""}"><div class="split">${left}<div>
         ${i.urgent ? '<p class="err"><b>Urgent: someone may be in crisis. A person responds now.</b></p>' : ""}
         <p><b>Why a person:</b> ${esc(i.reason)}</p>${i.check_failed ? `<p class="muted">Code check: ${esc(i.check_failed)}</p>` : ""}${res}
-        <p class="muted">The agent wrote no draft. Reply yourself, then mark it handled.</p>
-        <button class="ghost" data-handled="${esc(i.person)}">Mark handled</button></div></div></div>`;
+        ${i.kind === "stuck" ? `<p class="muted">Nudge them yourself, or record the step if it already happened.</p>
+          <div class="row"><label>Step done <select id="st-${esc(i.person)}">${STEPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+          <label>on <input type="date" id="sd-${esc(i.person)}" value="${esc(d.clock.date)}"></label>
+          <button class="ghost" data-step="${esc(i.person)}">Record step</button></div>
+          <button class="ghost" data-handled="${esc(i.person)}" data-kind="stuck">Mark handled</button>`
+        : i.kind === "email" ? `<p class="muted">Answer the message yourself, then mark it handled.</p>
+          <button class="ghost" data-handled="${esc(i.person)}" data-kind="email" data-mid="${esc(i.message_id)}">Mark handled</button>`
+        : `<p class="muted">The agent wrote no draft. Reply yourself, then mark it handled.</p>
+          <button class="ghost" data-handled="${esc(i.person)}">Mark handled</button>`}</div></div></div>`;
     }).join("");
   },
   board() {
@@ -172,7 +181,8 @@ function render() {
 function wireNeeds() {
   const run = $("run");
   if (run) run.onclick = async () => { run.disabled = true; run.textContent = "Running… (about a minute for a full queue)";
-    try { const r = await api("/api/run", {}); if (r.intake.paused) alert("The agent is paused. Resume it first."); } catch (e) { alert(e.message); }
+    try { const r = await api("/api/run", {}); if (r.intake.paused) alert("The agent is paused. Resume it first.");
+      else if (r.onboarding) alert(`Run done. Intake: ${r.intake.decided} decided, ${r.intake.drafts} drafts. Onboarding: ${r.onboarding.emails_read} emails read, ${r.onboarding.drafts} drafts, ${r.onboarding.stuck} people stuck.`); } catch (e) { alert(e.message); }
     await load(); };
   const pause = $("pause");
   if (pause) pause.onclick = async () => { await api("/api/pause", {paused: !state.data.paused}); await load(); };
@@ -185,7 +195,9 @@ function wireNeeds() {
     try { await api(`/api/drafts/${b.dataset.no}/reject`, {}); } catch (e) { alert(e.message); } await load(); });
   document.querySelectorAll("[data-handled]").forEach(b => b.onclick = async () => {
     const note = prompt("What did you do? (optional)") || "";
-    try { await api(`/api/people/${b.dataset.handled}/handled`, {note}); } catch (e) { alert(e.message); } await load(); });
+    try { await api(`/api/people/${b.dataset.handled}/handled`, {note, kind: b.dataset.kind, message_id: b.dataset.mid}); } catch (e) { alert(e.message); } await load(); });
+  document.querySelectorAll("[data-step]").forEach(b => b.onclick = async () => { const sid = b.dataset.step;
+    try { await api(`/api/people/${sid}/steps`, {step: $("st-" + sid).value, on: $("sd-" + sid).value}); } catch (e) { alert(e.message); } await load(); });
 }
 
 function wireGifts() {

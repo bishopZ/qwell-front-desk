@@ -18,7 +18,7 @@ python3 -m frontdesk serve                               # terminal 2: http://12
 ## What's on the dashboard
 
 - **Needs you:** drafts waiting for approval beside the person's own words, and items only a person should handle (crisis first). Run, Pause and approve from here.
-- **Board:** every signup in one of To reply, Waiting on them, Needs you, Stuck, Done.
+- **Board:** every signup in one of To reply, Waiting on them, Needs you, Stuck, Done, with each person's onboarding step and days stuck. Stuck means a step is past its target in `onboarding_steps.json` (targets live in `settings.json`, `onboarding_targets`), or a promise in an approved message is past due. A stuck card in Needs you can record a step done outside the front desk, such as a signed agreement.
 - **Counts:** active, inactive, never activated, paused and withdrawn, straight from the data. Move the scenario clock or start the demo over here.
 - **Gifts:** the track's minimum demo. Paste a gift notice, check the row, approve one thank-you, export CSV.
 
@@ -26,6 +26,7 @@ python3 -m frontdesk serve                               # terminal 2: http://12
 
 - Code does every number and every rule: duplicates, consent for each purpose, crisis, business and access triage, the shortlist of matching tasks, the counts. Claude does judgment and wording only, through fixed forms that code checks.
 - Text from the public is wrapped as untrusted, emails and phone numbers are removed before anything reaches the model, and the footer with the opt-out line is added by code.
+- Run has two jobs. **Intake** answers new signups. **Onboarding** reads new emails from people it knows (weekly time and paused purposes only; nothing about surveys or health is kept), drafts the next step that is due (agreement with the optional photo question, one reminder, first task, check-in, a smaller task when time drops), and flags who is stuck. The workspace invite is automatic, so a missing one is flagged, never drafted.
 - Decisions are kept in `frontdesk/state/state.json` (ignored by git), so a rerun never drafts twice.
 
 ## Tests
@@ -33,6 +34,7 @@ python3 -m frontdesk serve                               # terminal 2: http://12
 ```
 python3 -m unittest discover -s frontdesk/tests -t .    # stand-in model, no key needed
 python3 -m frontdesk.tests.live_intake                  # the planted cases on the real model, a few cents
+python3 -m frontdesk.tests.live_onboarding              # Alex's emails on the real model, under a cent
 ```
 
 ## License
