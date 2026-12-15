@@ -11,7 +11,9 @@ from urllib.parse import urlparse
 from . import gifts as gifts_mod
 from . import settings as settings_mod
 from .claude import Claude, ClaudeError
+from .jobs import reporting
 from .jobs.intake import Intake
+from .messages import has_required_lines, with_footer
 from .mockapi import MockAPI, MockAPIError
 from .store import Store
 
@@ -30,12 +32,18 @@ class App:
                            "/api/gifts.csv": self.gifts_csv}
         self.settings_path = settings_mod.SETTINGS_PATH
         self.post_routes = {"/api/clock/advance": self.clock_advance, "/api/gifts": self.gift_add,
-                            "/api/run": self.run, "/api/pause": self.pause}
+                            "/api/run": self.run, "/api/pause": self.pause, "/api/demo/reset": self.demo_reset}
         self.get_routes["/api/people"] = self.people
         # (regex, handler) for paths with an id in them
         self.post_patterns = [
             (re.compile(r"^/api/gifts/([A-Za-z0-9-]+)/approve$"), self.gift_approve),
             (re.compile(r"^/api/gifts/([A-Za-z0-9-]+)/thank-you$"), self.gift_thank_you),
+        ]
+        self.get_routes["/api/board"] = self.board
+        self.post_patterns += [
+            (re.compile(r"^/api/drafts/(DR-\d+)/approve$"), self.draft_approve),
+            (re.compile(r"^/api/drafts/(DR-\d+)/reject$"), self.draft_reject),
+            (re.compile(r"^/api/people/([A-Za-z0-9-]+)/handled$"), self.person_handled),
         ]
 
     def now(self):
@@ -44,16 +52,23 @@ class App:
         except OSError:
             return None
 
-    def header(self, state):
-        """The one-line count strip. Filled in as later tasks add people and drafts."""
-        people = state["people"].values()
-        drafts = state["drafts"].values()
-        return {
-            "waiting_on_reply": sum(1 for p in people if p.get("column") == "to_reply"),
-            "needs_you": sum(1 for d in drafts if d.get("status") in ("pending", "blocked"))
-                         + sum(1 for p in people if p.get("column") == "needs_you" and not p.get("draft")),
-            "stuck": sum(1 for p in people if p.get("column") == "stuck"),
-        }
+    def _board(self, st=None):
+        st = st or self.store.load()
+        return reporting.board(st, self.mock.get("/org/signups"), self.mock.get("/org/opportunities"))
+
+    def board(self):
+        b = self._board()
+        b["mock_restarted"] = self.mock_restarted()
+        return b
+
+    def mock_restarted(self):
+        """The mock keeps its outbox in memory. If approved drafts' outbox ids are
+        gone, it was restarted and its outbox no longer matches the store."""
+        ids = {d.get("outbox_id") for d in self.store.load()["drafts"].values() if d.get("outbox_id")}
+        if not ids:
+            return False
+        have = {i["id"] for i in self.mock.get("/outbox").get("items", [])}
+        return not ids <= have
 
     def state(self, query=None):
         clock = self.mock.clock()
@@ -65,7 +80,7 @@ class App:
                       "jumps": [j["name"] for j in clock.get("suggested_jumps", [])]},
             "counts": activation["counts"],
             "counts_rule": activation.get("rule"),
-            "header": self.header(st),
+            "header": self._board(st)["header"],
             "paused": self.settings.get("paused", False),
             "model": self.settings.get("model"),
         }
@@ -85,6 +100,76 @@ class App:
     def people(self):
         st = self.store.load()
         return {"people": st["people"], "drafts": st["drafts"]}
+
+    # Approval (FR-6, AC-9)
+    def draft_approve(self, body, did):
+        st = self.store.load()
+        d = st["drafts"].get(did)
+        if not d:
+            raise KeyError(did)
+        if d["status"] not in ("pending", "blocked"):
+            raise ValueError(f"{did} is {d['status']}; only pending or blocked drafts can be approved.")
+        sid = d["person"]
+        p = st["people"][sid]
+        kind = "gift" if d.get("job") == "gifts" else "volunteer"
+        if body.get("body") is not None and body["body"] != d["body"]:
+            d["body"] = with_footer(body["body"], kind=kind, language=p.get("language", "en"))
+            d["edited"] = True
+        if body.get("subject") is not None and body["subject"] != d.get("subject"):
+            d["subject"] = body["subject"]
+            d["edited"] = True
+        d["required_lines"] = has_required_lines(d["body"])
+        signup = self.mock.get(f"/org/signups/{sid}")
+        channel = d.get("channel", "email")
+        to = signup.get("phone") if channel == "sms" else signup.get("email")
+        if not to:
+            channel, to = "email", signup.get("email")
+        msg = {"to": to, "channel": channel, "purpose": d["purpose"], "body": d["body"]}
+        if channel != "sms":
+            msg["subject"] = d.get("subject") or "From QWELL"
+        try:
+            out = self.mock.post("/outbox", msg)
+        except MockAPIError as e:
+            if e.status == 409:
+                d["status"] = "blocked"
+                d["block_reason"] = (e.body or {}).get("detail") or (e.body or {}).get("reason")
+                self.store.save(st)
+                return {"draft": d, "blocked": True}
+            raise
+        d.update(status="approved", outbox_id=out.get("id"), outbox_warnings=out.get("warnings", []),
+                 approved_at=self.now(), block_reason=None)
+        if d.get("opp_id"):
+            try:
+                a = self.mock.post("/org/assignments", {"person_ref": sid, "opp_id": d["opp_id"],
+                                                        "note": "Offered by the front desk after approval."})
+                d["assignment_id"] = a["assignment"]["assignment_id"]
+            except MockAPIError as e:
+                d["assignment_note"] = (e.body or {}).get("error") if isinstance(e.body, dict) else str(e.body)
+        self.store.save(st)
+        return {"draft": d, "blocked": False}
+
+    def draft_reject(self, body, did):
+        st = self.store.load()
+        d = st["drafts"].get(did)
+        if not d:
+            raise KeyError(did)
+        if d["status"] == "approved":
+            raise ValueError(f"{did} is already approved and recorded in the outbox.")
+        d["status"] = "rejected"
+        d["reject_note"] = (body or {}).get("note", "")
+        self.store.save(st)
+        return {"draft": d}
+
+    def person_handled(self, body, sid):
+        st = self.store.load()
+        if sid not in st["people"]:
+            raise KeyError(sid)
+        p = st["people"][sid]
+        p["handled"] = True
+        p["handled_note"] = (body or {}).get("note", "")
+        p["handled_at"] = self.now()
+        self.store.save(st)
+        return {"person": p}
 
     # Gifts (FR-15, the track's minimum demo)
     def gifts_list(self):
@@ -135,6 +220,15 @@ class App:
 
     def gifts_csv(self):
         return gifts_mod.to_csv(self.store.load()).encode(), "text/csv; charset=utf-8"
+
+    def demo_reset(self, body=None):
+        """Start the demo over: clear the front desk's memory, and reset the mock's
+        clock and outbox with it so the two stay in step. The mock keeps task offers
+        until it is restarted, so a repeated offer may show 'already_assigned'."""
+        self.store.reset()
+        self.mock.post("/clock/reset")
+        self.mock.post("/outbox/reset")
+        return {"reset": True, "clock": self.mock.clock()["now"]}
 
     def clock_advance(self, body):
         to = (body or {}).get("to")

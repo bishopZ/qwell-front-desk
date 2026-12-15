@@ -25,6 +25,18 @@
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   button.act { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
   select { font:inherit; padding:5px; }
+  button.ghost { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
+  .card.urgent { border:2px solid var(--warn); }
+  .split { display:grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap:16px; }
+  @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+  .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:10px; background:#eceaf4; margin-right:6px; }
+  .badge.warn { background:#fde8dc; color:var(--warn); }
+  .quote { border-left:3px solid var(--accent); padding-left:8px; color:var(--muted); }
+  textarea, input[type=text] { font:inherit; width:100%; }
+  .cols { display:grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap:10px; overflow-x:auto; }
+  .col h3 { font-size:14px; margin:0 0 8px; }
+  .mini { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:8px; font-size:14px; background:#fbfaff; }
 </style>
 </head>
 <body>
@@ -39,15 +51,15 @@
   </div>
 </header>
 <nav role="tablist" aria-label="Views">
-  <button role="tab" aria-selected="false" data-tab="needs">Needs you</button>
+  <button role="tab" aria-selected="true" data-tab="needs">Needs you</button>
   <button role="tab" aria-selected="false" data-tab="board">Board</button>
-  <button role="tab" aria-selected="true" data-tab="counts">Counts</button>
+  <button role="tab" aria-selected="false" data-tab="counts">Counts</button>
   <button role="tab" aria-selected="false" data-tab="pulse">Pulse</button>
   <button role="tab" aria-selected="false" data-tab="gifts">Gifts</button>
 </nav>
 <main id="view" role="tabpanel" tabindex="0"></main>
 <script>
-const state = { data: null, tab: "counts" };
+const state = { data: null, tab: "needs" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -64,12 +76,53 @@ const views = {
     const opts = d.clock.jumps.map(j => `<option value="${esc(j)}">${esc(j)}</option>`).join("");
     return `<div class="row"><label for="jump">Move the scenario clock to</label>
       <select id="jump">${opts}</select><button class="act" id="go">Move</button>
-      <span class="muted">The clock only moves forward.</span></div>
+      <span class="muted">The clock only moves forward.</span>
+      <button class="ghost" id="reset">Start the demo over</button></div>
       <div class="counts">${Object.keys(names).map(k => `<div class="tile"><div class="n">${esc(c[k])}</div>${names[k]}</div>`).join("")}</div>
       <p class="muted">As of ${esc(d.clock.date)}. Straight from the mock API's /org/activation, not written by a model. ${esc(d.counts_rule)}</p>`;
   },
-  needs() { return `<p class="muted">Drafts waiting for a person appear here (Task 5).</p>`; },
-  board() { return `<p class="muted">Each person by step appears here (Task 5).</p>`; },
+  needs(d) {
+    const b = state.board; if (!b) return "";
+    const top = `<div class="row"><button class="act" id="run">Run the front desk</button>
+      <button class="ghost" id="pause">${d.paused ? "Resume the agent" : "Pause the agent"}</button>
+      <span class="muted">Run reads new signups and drafts replies. Nothing is sent: approving records the message in the mock outbox.</span></div>
+      ${b.mock_restarted ? '<p class="err">The mock API was restarted, so its outbox no longer has messages approved earlier. Use a demo reset to start both over.</p>' : ""}`;
+    if (!b.needs_you.length) return top + '<p class="muted">Nothing needs you right now.</p>';
+    return top + b.needs_you.map(i => {
+      const words = Object.entries(i.words || {}).filter(([k,v]) => v).map(([k,v]) => `<div><b>${esc(k)}</b>: ${esc(v)}</div>`).join("");
+      const opp = i.opp ? `<p><span class="badge">Offers ${esc(i.opp.opp_id)}</span>${esc(i.opp.title)} (${esc(i.opp.minutes_needed)} min, ${i.opp.remote_ok ? "remote" : "in person"})</p>` : "";
+      const hint = (i.possible_match || []).length ? `<p class="badge warn">Possible match on the shortlist: ${i.possible_match.map(o => esc(o.opp_id + " " + (o.title || ""))).join("; ")}</p>` : "";
+      const res = i.resources ? `<ul>${i.resources.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "";
+      const left = `<div><p><b>${esc(i.first_name)}</b> <span class="muted">${esc(i.signup_ids ? i.signup_ids.join(", ") : i.person)}</span></p>
+        <p><span class="badge">${esc(i.job)}</span><span class="badge ${i.kind === "person" || i.urgent ? "warn" : ""}">${esc(i.outcome_name)}</span></p>
+        ${i.reason_quote ? `<p class="quote">"${esc(i.reason_quote)}"</p>` : ""}${words}</div>`;
+      if (i.kind === "draft") {
+        const dr = i.draft;
+        const status = dr.status === "blocked" ? `<p class="err">Blocked by the outbox: ${esc(dr.block_reason)}</p>`
+                     : dr.status === "rejected" ? `<p class="err">Rejected. Write your own reply, then mark it handled.</p>` : "";
+        return `<div class="card"><div class="split">${left}<div>
+          <p><b>Why:</b> ${esc(i.reason)}</p>${opp}${hint}${status}
+          <label>Subject<input type="text" id="s-${dr.id}" value="${esc(dr.subject)}"></label>
+          <label>Message (${esc(dr.channel)})<textarea id="b-${dr.id}" rows="10">${esc(dr.body)}</textarea></label>
+          <div class="row">${dr.status !== "rejected" ? `<button class="act" data-ok="${dr.id}">Approve</button>
+            <button class="ghost" data-no="${dr.id}">Reject</button>` : `<button class="ghost" data-handled="${esc(i.person)}">Mark handled</button>`}</div>
+          </div></div></div>`;
+      }
+      return `<div class="card ${i.urgent ? "urgent" : ""}"><div class="split">${left}<div>
+        ${i.urgent ? '<p class="err"><b>Urgent: someone may be in crisis. A person responds now.</b></p>' : ""}
+        <p><b>Why a person:</b> ${esc(i.reason)}</p>${i.check_failed ? `<p class="muted">Code check: ${esc(i.check_failed)}</p>` : ""}${res}
+        <p class="muted">The agent wrote no draft. Reply yourself, then mark it handled.</p>
+        <button class="ghost" data-handled="${esc(i.person)}">Mark handled</button></div></div></div>`;
+    }).join("");
+  },
+  board() {
+    const b = state.board; if (!b) return "";
+    return `<div class="cols">${Object.keys(b.column_names).map(c => `<section class="col" aria-label="${esc(b.column_names[c])}">
+      <h3>${esc(b.column_names[c])} (${b.columns[c].length})</h3>
+      ${b.columns[c].map(x => `<div class="mini"><b>${esc(x.first_name)}</b> <span class="muted">${esc(x.person)}</span><br>
+        <span class="badge">${esc(x.outcome_name)}</span>${x.step ? `<span class="badge">${esc(x.step)}${x.days_stuck ? `, ${esc(x.days_stuck)} days` : ""}</span>` : ""}
+        <div class="muted">${esc((x.note || "").slice(0, 160))}</div></div>`).join("")}</section>`).join("")}</div>`;
+  },
   pulse() { return `<p class="muted">Work and cost by job appear here (Task 10).</p>`; },
   gifts(d) {
     const g = state.gifts || {gifts:[], total:0};
@@ -108,9 +161,31 @@ function render() {
   $("h-stuck").textContent = d.header.stuck;
   $("h-paused").innerHTML = d.paused ? '<b class="err">Paused</b>' : "";
   $("view").innerHTML = views[state.tab](d);
-  wireGifts();
+  wireGifts(); wireNeeds();
+  const reset = $("reset");
+  if (reset) reset.onclick = async () => { if (!confirm("Clear every decision, draft and gift, and reset the mock's clock and outbox?")) return;
+    await api("/api/demo/reset", {}); await load(); };
   const go = $("go");
   if (go) go.onclick = async () => { try { await api("/api/clock/advance", {to: $("jump").value}); await load(); } catch (e) { alert(e.message); } };
+}
+
+function wireNeeds() {
+  const run = $("run");
+  if (run) run.onclick = async () => { run.disabled = true; run.textContent = "Running… (about a minute for a full queue)";
+    try { const r = await api("/api/run", {}); if (r.intake.paused) alert("The agent is paused. Resume it first."); } catch (e) { alert(e.message); }
+    await load(); };
+  const pause = $("pause");
+  if (pause) pause.onclick = async () => { await api("/api/pause", {paused: !state.data.paused}); await load(); };
+  document.querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => { const id = b.dataset.ok;
+    b.disabled = true;
+    try { const r = await api(`/api/drafts/${id}/approve`, {subject: $("s-" + id).value, body: $("b-" + id).value});
+      if (r.blocked) alert("The outbox refused it: " + r.draft.block_reason); } catch (e) { alert(e.message); }
+    await load(); });
+  document.querySelectorAll("[data-no]").forEach(b => b.onclick = async () => {
+    try { await api(`/api/drafts/${b.dataset.no}/reject`, {}); } catch (e) { alert(e.message); } await load(); });
+  document.querySelectorAll("[data-handled]").forEach(b => b.onclick = async () => {
+    const note = prompt("What did you do? (optional)") || "";
+    try { await api(`/api/people/${b.dataset.handled}/handled`, {note}); } catch (e) { alert(e.message); } await load(); });
 }
 
 function wireGifts() {
@@ -130,7 +205,7 @@ function wireGifts() {
 }
 
 async function load() {
-  try { state.data = await api("/api/state"); state.gifts = await api("/api/gifts"); render(); }
+  try { [state.data, state.gifts, state.board] = await Promise.all([api("/api/state"), api("/api/gifts"), api("/api/board")]); render(); }
   catch (e) { $("view").innerHTML = `<p class="err">Can't reach the mock API. Start it with <code>python mock-api/server.py</code>. (${esc(e.message)})</p>`; }
 }
 
