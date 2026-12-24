@@ -25,6 +25,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
   7. Press Pause, then Run: nothing is drafted. Resume and Run again: nothing is drafted twice.
   8. Board tab, Stuck column: `SU-0045` signed the agreement on November 18 and never got the workspace invite; it is flagged for the CTO, not drafted, because the invite is automatic. Alex never got the agreement either, so an agreement draft waits in Needs you.
   9. Alex's weeks (start the demo over first): Run at the start, approve Alex's welcome, then move the clock to `availability_drop` and Run. The front desk reads Alex's November 24 email, records about 15 minutes a week, and drafts a 15-minute task. Move to `appeals_paused` and Run: Alex's December 8 email pauses fundraising appeals, so an appeal to Alex is blocked while a program update still goes through (`test_alex`). At `event_day` the survey email is read and nothing from it is kept.
+  10. Digest tab at `event_day`, after a Run: the weekly digest in the pack's sample format. Press "Write a short summary" for the opening sentences.
 - **The four things QWELL asked every team to show:**
   - A routine case without the director approving every step: the agent decides, drafts and routes; the person only reads and approves.
   - A duplicate, a changed preference or an exception, remembered: the duplicate pair gets one reply, a paused person gets no ask, and a rerun adds nothing because decisions are kept.
@@ -51,7 +52,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
   ```
 - **Where settings live:** `frontdesk/settings.json`. A volunteer may change `model`, `paused`, `fit_rules` (including `skill_words`, the words that match a person to a task) and `example_monthly_volume`. Message wording lives in `frontdesk/messages.py` (the footer) and the instructions in `frontdesk/jobs/intake.py`.
 - **How long setup takes:** about 10 minutes (estimate).
-- **Test cases:** `python3 -m unittest discover -s frontdesk/tests -t .` runs 46 tests with a stand-in model and prints `OK`. `python3 -m frontdesk.tests.live_intake` runs the planted cases on the real model and prints a `PASS` line for each.
+- **Test cases:** `python3 -m unittest discover -s frontdesk/tests -t .` runs 78 tests with a stand-in model and prints `OK`. `python3 -m frontdesk.tests.live_intake` runs the planted cases on the real model and prints a `PASS` line for each.
 - **How to pause it:** press Pause on the Needs you tab, or set `"paused": true` in `frontdesk/settings.json`. Runs then draft nothing. Drafts already waiting stay in Needs you, and nothing is ever sent without a person. Resume with the same button; decisions are kept, so nothing is drafted twice.
 
 ## 4. What it costs after the free credits

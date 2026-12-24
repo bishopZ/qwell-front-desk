@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from . import gifts as gifts_mod
 from . import settings as settings_mod
 from .claude import Claude, ClaudeError
+from .jobs import digest as digest_mod
 from .jobs import onboarding as onboarding_mod
 from .jobs import reporting
 from .jobs.intake import Intake
@@ -42,6 +43,8 @@ class App:
             (re.compile(r"^/api/gifts/([A-Za-z0-9-]+)/thank-you$"), self.gift_thank_you),
         ]
         self.get_routes["/api/board"] = self.board
+        self.get_routes["/api/digest"] = self.digest
+        self.post_routes["/api/digest"] = self.digest_write
         self.post_patterns += [
             (re.compile(r"^/api/drafts/(DR-\d+)/approve$"), self.draft_approve),
             (re.compile(r"^/api/drafts/(DR-\d+)/reject$"), self.draft_reject),
@@ -63,6 +66,16 @@ class App:
         b = self._board()
         b["mock_restarted"] = self.mock_restarted()
         return b
+
+    # CEO digest (FR-13): numbers from code, optional prose that is checked
+    def digest(self):
+        st = self.store.load()
+        return digest_mod.view(st, self.mock, self._board(st))
+
+    def digest_write(self, body=None):
+        st = self.store.load()
+        return digest_mod.write_prose(st, self.mock, self._board(st), self.claude, self.store,
+                                      paused=self.settings.get("paused", False))
 
     def mock_restarted(self):
         """The mock keeps its outbox in memory. If approved drafts' outbox ids are

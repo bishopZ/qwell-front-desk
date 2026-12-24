@@ -28,8 +28,26 @@ class SU0045AtEventDay(unittest.TestCase):
         self.assertEqual(p["stuck"]["step"], "workspace_invite")
         self.assertIn("workspace invite", p["stuck"]["note"])
         self.assertIn("SU-0045", [x["person"] for x in self.board["columns"]["stuck"]])
-        item = next(i for i in self.board["needs_you"] if i["person"] == "SU-0045" and i["kind"] == "stuck")
+        card = next(i for i in self.board["needs_you"] if i["kind"] == "stuck_summary")
+        item = next(i for i in card["people"] if i["person"] == "SU-0045")
         self.assertIn("CTO", item["reason"])
+        self.assertIn("workspace_invite", [x["step"] for x in card["by_step"]])
+
+    def test_stuck_cards_only_for_people_the_front_desk_onboards(self):   # OQ-BD1
+        b = self.h.get("/api/board")
+        people = self.h.get("/api/people")["people"]
+        for i in b["needs_you"]:
+            if i["kind"] == "stuck":
+                p = people[i["person"]]
+                self.assertTrue(p.get("onboarding_by_front_desk") or p["outcome"] == "on_roster", i["person"])
+        cards = [i for i in b["needs_you"] if i["kind"] == "stuck_summary"]
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["count"], len(cards[0]["people"]))
+        self.assertEqual(cards[0]["count"], sum(x["count"] for x in cards[0]["by_step"]))
+        single = [i["person"] for i in b["needs_you"] if i["kind"] == "stuck"]
+        acked = [s for s, p in people.items() if p.get("stuck") and p.get("stuck_ack") == p["stuck"]["key"]]
+        self.assertEqual(sorted(single + acked + [x["person"] for x in cards[0]["people"]]),
+                         sorted(x["person"] for x in b["columns"]["stuck"]))
 
     def test_invite_is_flagged_never_drafted(self):
         drafts = self.h.get("/api/people")["drafts"].values()
@@ -44,7 +62,9 @@ class SU0045AtEventDay(unittest.TestCase):
         status, r = self.h.post("/api/people/SU-0045/handled", {"kind": "stuck", "note": "asked the CTO"})
         self.assertEqual(status, 200, r)
         b = self.h.get("/api/board")
-        self.assertNotIn("SU-0045", [i["person"] for i in b["needs_you"] if i["kind"] == "stuck"])
+        listed = [x["person"] for i in b["needs_you"] if i["kind"] == "stuck_summary" for x in i["people"]]
+        self.assertTrue(listed)
+        self.assertNotIn("SU-0045", listed)
         self.assertIn("SU-0045", [x["person"] for x in b["columns"]["stuck"]])
 
     def test_placed_people_get_their_missing_agreement_drafted(self):

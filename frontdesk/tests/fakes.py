@@ -30,6 +30,10 @@ def other_forms(kw):
         return {"subject": "From QWELL",
                 "body": "Hi, " + (f"would you like this task: {title.group(1)}?" if title else "thank you.")
                         + "\n\nThe QWELL team"}
+    if name == "digest_prose":   # repeats two numbers it was given
+        n = dict(re.findall(r"^Last week: (.+?): (\d+)$", content, re.M))
+        return {"prose": f"Last week brought {n['New website signups']} new signups, and "
+                         f"{n['First replies to website signups']} people got a first reply."}
     return {}
 
 

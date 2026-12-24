@@ -32,6 +32,7 @@
   @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
   .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:10px; background:#eceaf4; margin-right:6px; }
   .badge.warn { background:#fde8dc; color:var(--warn); }
+  details { margin-top:12px; }
   .quote { border-left:3px solid var(--accent); padding-left:8px; color:var(--muted); }
   textarea, input[type=text] { font:inherit; width:100%; }
   .cols { display:grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap:10px; overflow-x:auto; }
@@ -54,6 +55,7 @@
   <button role="tab" aria-selected="true" data-tab="needs">Needs you</button>
   <button role="tab" aria-selected="false" data-tab="board">Board</button>
   <button role="tab" aria-selected="false" data-tab="counts">Counts</button>
+  <button role="tab" aria-selected="false" data-tab="digest">Digest</button>
   <button role="tab" aria-selected="false" data-tab="pulse">Pulse</button>
   <button role="tab" aria-selected="false" data-tab="gifts">Gifts</button>
 </nav>
@@ -72,7 +74,44 @@ async function api(path, body) {
   return j;
 }
 
+function stuckControls(i, d) {
+  return `<p class="muted">Nudge them yourself, or record the step if it already happened.</p>
+    <div class="row"><label>Step done <select id="st-${esc(i.person)}">${STEPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+    <label>on <input type="date" id="sd-${esc(i.person)}" value="${esc(d.clock.date)}"></label>
+    <button class="ghost" data-step="${esc(i.person)}">Record step</button>
+    <button class="ghost" data-handled="${esc(i.person)}" data-kind="stuck">Mark handled</button></div>`;
+}
+
+function stuckSummary(i, d) {
+  return `<div class="card"><p><span class="badge">${esc(i.job)}</span><span class="badge">${esc(i.outcome_name)}</span></p>
+    <p><b>Stuck people QWELL onboarded by hand: ${esc(i.count)}</b></p>
+    <ul>${i.by_step.map(x => `<li>${esc(x.label)}: ${esc(x.count)}</li>`).join("")}</ul>
+    <p class="muted">The front desk drafts nothing for them, because QWELL may already be in touch another way.</p>
+    <button class="ghost" id="to-board">See them on the Board</button>
+    <details><summary>Record a step or mark someone handled</summary>
+      ${i.people.map(x => `<div class="mini"><b>${esc(x.first_name)}</b> <span class="muted">${esc(x.person)}</span><br>${esc(x.reason)}${stuckControls(x, d)}</div>`).join("")}
+    </details></div>`;
+}
+
 const views = {
+  digest() {
+    const g = state.digest; if (!g) return '<p class="muted">Loading…</p>';
+    const list = (xs) => `<ul>${xs.map(x => `<li>${esc(x.label)}: <b>${esc(x.n)}</b></li>`).join("")}</ul>`;
+    const n = g.numbers;
+    return `<div class="row"><button class="act" id="write-digest">${g.prose ? "Write the summary again" : "Write a short summary"}</button>
+        <span class="muted">Every number comes from code. The agent only writes the opening sentences, and they are dropped if a number in them is not in the data.</span></div>
+      <h2>Weekly digest for the Executive Director, ${esc(g.date)}</h2>
+      ${g.prose ? `<p class="quote">${esc(g.prose)}</p>` : ""}${g.prose_note ? `<p class="err">${esc(g.prose_note)}</p>` : ""}
+      <h3>People as of Sunday, ${esc(g.as_of)}</h3>
+      <p>In the volunteer pipeline: <b>${esc(n.people)}</b></p>${list(g.sections.people)}
+      <p>Of the ${esc(n.never_activated)} never activated:</p>${list(g.sections.never)}
+      ${n.never_no_reply ? `<p class="muted">With no reply, waiting more than 21 days: ${esc(n.no_reply_over_21_days)}. The longest wait is ${esc(n.oldest_wait_days)} days.</p>` : ""}
+      <h3>Last week, Monday ${esc(g.week_start)} to Sunday ${esc(g.as_of)}</h3>${list(g.sections.week)}
+      <h3>Needs you now</h3>${list(g.sections.now)}
+      ${g.stuck_by_step.length ? `<p>Where people are stuck:</p><ul>${g.stuck_by_step.map(x => `<li>${esc(x.label)}: <b>${esc(x.count)}</b></li>`).join("")}</ul>` : ""}
+      ${g.exceptions.length ? `<p>Only a person should answer these:</p><ol>${g.exceptions.map(x => `<li>${x.urgent ? '<b class="err">Urgent.</b> ' : ""}${esc(x.first_name)} (${esc(x.person)}): ${esc(x.reason)}</li>`).join("")}</ol>` : ""}
+      <h3>Next actions</h3>${g.actions.length ? `<ul>${g.actions.map(x => `<li>${esc(x.owner)}: ${esc(x.what)}</li>`).join("")}</ul>` : '<p class="muted">Nothing is waiting.</p>'}`;
+  },
   counts(d) {
     const c = d.counts, names = {active:"Active", inactive:"Inactive", never_activated:"Never activated", paused:"Paused", withdrawn:"Withdrawn"};
     const opts = d.clock.jumps.map(j => `<option value="${esc(j)}">${esc(j)}</option>`).join("");
@@ -91,6 +130,7 @@ const views = {
       ${b.mock_restarted ? '<p class="err">The mock API was restarted, so its outbox no longer has messages approved earlier. Use a demo reset to start both over.</p>' : ""}`;
     if (!b.needs_you.length) return top + '<p class="muted">Nothing needs you right now.</p>';
     return top + b.needs_you.map(i => {
+      if (i.kind === "stuck_summary") return stuckSummary(i, d);
       const words = Object.entries(i.words || {}).filter(([k,v]) => v).map(([k,v]) => `<div><b>${esc(k)}</b>: ${esc(v)}</div>`).join("");
       const opp = i.opp ? `<p><span class="badge">Offers ${esc(i.opp.opp_id)}</span>${esc(i.opp.title)} (${esc(i.opp.minutes_needed)} min, ${i.opp.remote_ok ? "remote" : "in person"})</p>` : "";
       const hint = (i.possible_match || []).length ? `<p class="badge warn">Possible match on the shortlist: ${i.possible_match.map(o => esc(o.opp_id + " " + (o.title || ""))).join("; ")}</p>` : "";
@@ -113,11 +153,7 @@ const views = {
       return `<div class="card ${i.urgent ? "urgent" : ""}"><div class="split">${left}<div>
         ${i.urgent ? '<p class="err"><b>Urgent: someone may be in crisis. A person responds now.</b></p>' : ""}
         <p><b>Why a person:</b> ${esc(i.reason)}</p>${i.check_failed ? `<p class="muted">Code check: ${esc(i.check_failed)}</p>` : ""}${res}
-        ${i.kind === "stuck" ? `<p class="muted">Nudge them yourself, or record the step if it already happened.</p>
-          <div class="row"><label>Step done <select id="st-${esc(i.person)}">${STEPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
-          <label>on <input type="date" id="sd-${esc(i.person)}" value="${esc(d.clock.date)}"></label>
-          <button class="ghost" data-step="${esc(i.person)}">Record step</button></div>
-          <button class="ghost" data-handled="${esc(i.person)}" data-kind="stuck">Mark handled</button>`
+        ${i.kind === "stuck" ? stuckControls(i, d)
         : i.kind === "email" ? `<p class="muted">Answer the message yourself, then mark it handled.</p>
           <button class="ghost" data-handled="${esc(i.person)}" data-kind="email" data-mid="${esc(i.message_id)}">Mark handled</button>`
         : `<p class="muted">The agent wrote no draft. Reply yourself, then mark it handled.</p>
@@ -184,6 +220,11 @@ function wireNeeds() {
     try { const r = await api("/api/run", {}); if (r.intake.paused) alert("The agent is paused. Resume it first.");
       else if (r.onboarding) alert(`Run done. Intake: ${r.intake.decided} decided, ${r.intake.drafts} drafts. Onboarding: ${r.onboarding.emails_read} emails read, ${r.onboarding.drafts} drafts, ${r.onboarding.stuck} people stuck.`); } catch (e) { alert(e.message); }
     await load(); };
+  const toBoard = $("to-board");
+  if (toBoard) toBoard.onclick = () => { state.tab = "board"; render(); $("view").focus(); };
+  const wd = $("write-digest");
+  if (wd) wd.onclick = async () => { wd.disabled = true; wd.textContent = "Writing…";
+    try { await api("/api/digest", {}); } catch (e) { alert(e.message); } await load(); };
   const pause = $("pause");
   if (pause) pause.onclick = async () => { await api("/api/pause", {paused: !state.data.paused}); await load(); };
   document.querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => { const id = b.dataset.ok;
@@ -217,7 +258,7 @@ function wireGifts() {
 }
 
 async function load() {
-  try { [state.data, state.gifts, state.board] = await Promise.all([api("/api/state"), api("/api/gifts"), api("/api/board")]); render(); }
+  try { [state.data, state.gifts, state.board, state.digest] = await Promise.all([api("/api/state"), api("/api/gifts"), api("/api/board"), api("/api/digest")]); render(); }
   catch (e) { $("view").innerHTML = `<p class="err">Can't reach the mock API. Start it with <code>python mock-api/server.py</code>. (${esc(e.message)})</p>`; }
 }
 

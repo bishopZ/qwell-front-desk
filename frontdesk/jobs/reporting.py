@@ -10,6 +10,9 @@ COLUMN_NAMES = {"to_reply": "To reply", "waiting_on_them": "Waiting on them", "n
 OUTCOME_NAMES = {"move_forward": "Move forward", "not_a_fit_right_now": "Not a fit right now",
                  "needs_a_person": "Needs a person", "duplicate": "Duplicate", "on_hold": "On hold",
                  "on_roster": "On the roster"}
+STUCK_LABELS = {"agreement_sent": "agreement never sent", "agreement_signed": "agreement not signed",
+                "workspace_invite": "workspace invite never sent", "first_task_offered": "no first task offered",
+                "checkin": "no check-in after the first task"}
 
 
 def column_for(sid, people, drafts, signups_by_id, waiting_drafts=frozenset()):
@@ -60,14 +63,28 @@ def needs_you_items(state, signups_by_id, opps_by_id):
                           "opp": opps_by_id.get(d.get("opp_id") or "") if d.get("opp_id") else None})
         elif not d and p.get("outcome") == "needs_a_person":
             items.append({**base, "kind": "person"})
+    by_hand = []   # stuck people QWELL onboarded itself: one summary card (OQ-BD1)
     for sid, p in people.items():   # Onboarding: stuck people and emails that need a person (Tasks 7, 8)
         if p.get("outcome") == "duplicate":
             continue
         st = p.get("stuck")
         if st and p.get("stuck_ack") != st["key"]:
-            items.append({"person": sid, "first_name": p.get("first_name"), "kind": "stuck", "job": "Onboarding",
-                          "outcome": p.get("outcome"), "outcome_name": f"Stuck: {p.get('step') or st['step']}",
-                          "reason": st["note"], "urgent": False, "words": {}, "stuck_key": st["key"]})
+            item = {"person": sid, "first_name": p.get("first_name"), "kind": "stuck", "job": "Onboarding",
+                    "outcome": p.get("outcome"), "outcome_name": f"Stuck: {p.get('step') or st['step']}",
+                    "reason": st["note"], "urgent": False, "words": {}, "stuck_key": st["key"],
+                    "stuck_step": st["step"]}
+            ours = p.get("onboarding_by_front_desk") or p.get("outcome") == "on_roster"
+            (items if ours else by_hand).append(item)
+    if by_hand:
+        n = {}
+        for i in by_hand:
+            n[i["stuck_step"]] = n.get(i["stuck_step"], 0) + 1
+        by_hand.sort(key=lambda i: (n[i["stuck_step"]], i["stuck_step"], i["person"]))   # rarest problem first
+        items.append({"person": "", "first_name": None, "kind": "stuck_summary", "job": "Onboarding", "outcome": None,
+                      "outcome_name": "Stuck, onboarded by hand", "urgent": False, "words": {}, "reason": None,
+                      "count": len(by_hand), "people": by_hand,
+                      "by_step": [{"step": k, "label": STUCK_LABELS.get(k, k), "count": c}
+                                  for k, c in sorted(n.items(), key=lambda x: (-x[1], x[0]))]})
     for mid, rec in (state.get("inbox") or {}).items():
         np = rec.get("needs_person")
         if np and not rec.get("handled") and rec["person"] in people:
@@ -84,8 +101,8 @@ def needs_you_items(state, signups_by_id, opps_by_id):
                           "outcome": p.get("outcome"), "outcome_name": d.get("kind", "").replace("_", " "),
                           "reason": d.get("why"), "urgent": False, "words": {}, "job": "Onboarding",
                           "opp": opps_by_id.get(d.get("opp_id") or "") if d.get("opp_id") else None})
-    order = {"person": 0, "email": 1, "draft": 2, "stuck": 3}
-    items.sort(key=lambda i: (not i["urgent"], order.get(i["kind"], 4), i["person"]))
+    order = {"person": 0, "email": 1, "draft": 2, "stuck": 3, "stuck_summary": 4}
+    items.sort(key=lambda i: (not i["urgent"], order.get(i["kind"], 5), i["person"]))
     return items
 
 

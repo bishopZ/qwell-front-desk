@@ -99,8 +99,10 @@ class Approval(unittest.TestCase):
                         if d.get("job") == "onboarding" and d["status"] in ("pending", "blocked"))
         expected += sum(1 for p in data["people"].values()
                         if p["outcome"] == "needs_a_person" and not p.get("draft") and not p.get("handled"))
-        expected += sum(1 for p in data["people"].values()   # onboarding: stuck, not yet taken by a person
-                        if p.get("stuck") and p.get("stuck_ack") != p["stuck"]["key"])
+        stuck = [p for p in data["people"].values()   # onboarding: stuck, not yet taken by a person
+                 if p.get("stuck") and p.get("stuck_ack") != p["stuck"]["key"]]
+        ours = [p for p in stuck if p.get("onboarding_by_front_desk") or p["outcome"] == "on_roster"]
+        expected += len(ours) + (1 if len(stuck) > len(ours) else 0)   # one summary card for the rest (OQ-BD1)
         st = self.h.app.store.load()
         expected += sum(1 for r in st.get("inbox", {}).values() if r.get("needs_person") and not r.get("handled"))
         self.assertEqual(len(board["needs_you"]), expected)
