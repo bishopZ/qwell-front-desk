@@ -13,6 +13,7 @@ from . import settings as settings_mod
 from .claude import Claude, ClaudeError
 from .jobs import digest as digest_mod
 from .jobs import onboarding as onboarding_mod
+from .jobs import pulse as pulse_mod
 from .jobs import reporting
 from .jobs.intake import Intake
 from .jobs.onboarding import Onboarding
@@ -45,6 +46,7 @@ class App:
         self.get_routes["/api/board"] = self.board
         self.get_routes["/api/digest"] = self.digest
         self.post_routes["/api/digest"] = self.digest_write
+        self.get_routes["/api/pulse"] = self.pulse
         self.post_patterns += [
             (re.compile(r"^/api/drafts/(DR-\d+)/approve$"), self.draft_approve),
             (re.compile(r"^/api/drafts/(DR-\d+)/reject$"), self.draft_reject),
@@ -76,6 +78,10 @@ class App:
         st = self.store.load()
         return digest_mod.write_prose(st, self.mock, self._board(st), self.claude, self.store,
                                       paused=self.settings.get("paused", False))
+
+    # Work, cost and the January measures (FR-17 to FR-20): code only
+    def pulse(self):
+        return pulse_mod.view(self.store.load(), self.mock, self.settings)
 
     def mock_restarted(self):
         """The mock keeps its outbox in memory. If approved drafts' outbox ids are
@@ -185,6 +191,7 @@ class App:
             raise ValueError(f"{did} is already approved and recorded in the outbox.")
         d["status"] = "rejected"
         d["reject_note"] = (body or {}).get("note", "")
+        d["rejected_at"] = self.now()
         self.store.save(st)
         return {"draft": d}
 
@@ -252,6 +259,7 @@ class App:
         self.store.save(st)
         if not g.get("thank_you"):
             ty = gifts_mod.draft_thank_you(self.claude, g)  # saves a run record
+            ty["created_at"] = self.now()
             st = self.store.load()
             st["gifts"][key]["thank_you"] = ty
             self.store.save(st)
@@ -265,15 +273,18 @@ class App:
         if not g or not g.get("thank_you"):
             raise KeyError(key)
         ty = g["thank_you"]
+        before = (ty["subject"], ty["body"])
         if "body" in body:
             ty["body"] = with_footer(body["body"], kind="gift")
-            ty["edited"] = True
         if "subject" in body:
             ty["subject"] = body["subject"]
+        if ty["status"] != "approved" and (ty["subject"], ty["body"]) != before:
+            ty["edited"] = True   # changed before approval; the page always posts both fields
         ty["names_purpose"] = g["purpose"].lower() in ty["body"].lower()
         ty["required_lines"] = has_required_lines(ty["body"])
         if body.get("approve"):
             ty["status"] = "approved"
+            ty.setdefault("approved_at", self.now())
         self.store.save(st)
         return g
 

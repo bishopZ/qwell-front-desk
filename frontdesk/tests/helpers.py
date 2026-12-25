@@ -46,6 +46,7 @@ class Harness:
         claude = Claude(cfg, store=store, client=fake_client, error_log=Path(self.tmp.name) / "errors.log") \
             if fake_client is not None else None
         self.app = app_cls(settings=cfg, store=store, mock=self.mock, claude=claude)
+        self.app.claude.clock = self.app.now   # as the real App does, so run records carry the scenario time
         self.httpd = ThreadingHTTPServer(("127.0.0.1", app_port), make_handler(self.app))
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 

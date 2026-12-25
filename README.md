@@ -21,6 +21,7 @@ python3 -m frontdesk serve                               # terminal 2: http://12
 - **Board:** every signup in one of To reply, Waiting on them, Needs you, Stuck, Done, with each person's onboarding step and days stuck. Stuck means a step is past its target in `onboarding_steps.json` (targets live in `settings.json`, `onboarding_targets`), or a promise in an approved message is past due. People the front desk is onboarding get their own stuck card in Needs you; everyone QWELL onboarded by hand shares one summary card. Both can record a step done outside the front desk, such as a signed agreement.
 - **Counts:** active, inactive, never activated, paused and withdrawn, straight from the data. Move the scenario clock or start the demo over here.
 - **Digest:** the Executive Director's weekly digest: people, last week, what needs a person, next actions. Code builds every number. The agent can add two or three opening sentences, which are dropped if they hold a number that is not in the data.
+- **Pulse:** what the agent did and what it cost, by job, for the last 7 days and since the start: drafts made, approved, edited first and rejected, promises kept and overdue, tokens and cost, an estimate for an example month, and the brief's January measures. All counted by code.
 - **Gifts:** the track's minimum demo. Paste a gift notice, check the row, approve one thank-you, export CSV.
 
 ## How it works

@@ -7,7 +7,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
 - Team name: QWELL front desk
 - Team members: Bishop (GitHub: bishopZ)
 - Track: Modern Organization Operations
-- How far we got: the track's minimum demo (gift notice to a checked row, one thank-you, duplicate flagged, CSV), plus the full brief's first step for every signup: a proposed outcome, a reason in the person's own words, and a drafted reply that waits for a person. Duplicates, pauses, consent per purpose, crisis, business and access requests are handled. After the event (December 15): the onboarding journey after a yes (agreement, one reminder, first task, check-in, Stuck and promises kept) and Alex's later weeks read from email. Not built yet: the weekly digest prose and the Pulse view.
+- How far we got: the track's minimum demo (gift notice to a checked row, one thank-you, duplicate flagged, CSV), plus the full brief's first step for every signup: a proposed outcome, a reason in the person's own words, and a drafted reply that waits for a person. Duplicates, pauses, consent per purpose, crisis, business and access requests are handled. After the event (December 15): the onboarding journey after a yes (agreement, one reminder, first task, check-in, Stuck and promises kept) and Alex's later weeks read from email. Later in December: the weekly digest and the Pulse view of work, cost and the January measures.
 - The QWELL user named in the brief: the General Operations Lead (today the person acting as volunteer manager), with the Executive Director reading the dashboard.
 
 **Summary.** QWELL screens people who offer to volunteer and reaches out by hand to the ones it wants; everyone else never hears back. The front desk reads every signup, proposes one of three outcomes (move forward, not a fit right now, or needs a person) with a reason quoted from the person's own words, and drafts the reply in QWELL's voice and the person's language. A person approves, edits or rejects each draft on a local dashboard laid out like an approval queue: Needs you first, then a Board of everyone by stage, then the counts. People who are not a fit right now still get a kind reply. Approving records the message in the mock outbox.
@@ -26,6 +26,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
   8. Board tab, Stuck column: `SU-0045` signed the agreement on November 18 and never got the workspace invite; it is flagged for the CTO, not drafted, because the invite is automatic. Alex never got the agreement either, so an agreement draft waits in Needs you.
   9. Alex's weeks (start the demo over first): Run at the start, approve Alex's welcome, then move the clock to `availability_drop` and Run. The front desk reads Alex's November 24 email, records about 15 minutes a week, and drafts a 15-minute task. Move to `appeals_paused` and Run: Alex's December 8 email pauses fundraising appeals, so an appeal to Alex is blocked while a program update still goes through (`test_alex`). At `event_day` the survey email is read and nothing from it is kept.
   10. Digest tab at `event_day`, after a Run: the weekly digest in the pack's sample format. Press "Write a short summary" for the opening sentences.
+  11. Pulse tab: work and cost by job, how many drafts were approved as written, and the January measures.
 - **The four things QWELL asked every team to show:**
   - A routine case without the director approving every step: the agent decides, drafts and routes; the person only reads and approves.
   - A duplicate, a changed preference or an exception, remembered: the duplicate pair gets one reply, a paused person gets no ask, and a rerun adds nothing because decisions are kept.
@@ -52,7 +53,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
   ```
 - **Where settings live:** `frontdesk/settings.json`. A volunteer may change `model`, `paused`, `fit_rules` (including `skill_words`, the words that match a person to a task) and `example_monthly_volume`. Message wording lives in `frontdesk/messages.py` (the footer) and the instructions in `frontdesk/jobs/intake.py`.
 - **How long setup takes:** about 10 minutes (estimate).
-- **Test cases:** `python3 -m unittest discover -s frontdesk/tests -t .` runs 78 tests with a stand-in model and prints `OK`. `python3 -m frontdesk.tests.live_intake` runs the planted cases on the real model and prints a `PASS` line for each.
+- **Test cases:** `python3 -m unittest discover -s frontdesk/tests -t .` runs 87 tests with a stand-in model and prints `OK`. `python3 -m frontdesk.tests.live_intake` runs the planted cases on the real model and prints a `PASS` line for each.
 - **How to pause it:** press Pause on the Needs you tab, or set `"paused": true` in `frontdesk/settings.json`. Runs then draft nothing. Drafts already waiting stay in Needs you, and nothing is ever sent without a person. Resume with the same button; decisions are kept, so nothing is drafted twice.
 
 ## 4. What it costs after the free credits
@@ -93,7 +94,7 @@ Track 1, Modern Organization Operations. Everything here runs on the Impact Lab 
 ## 8. The January measure
 
 - **Measure:** share of signups with an approved first reply within 2 days (including "not a fit right now"), plus the track's measures: share completing a first task within seven days, unassigned signups, and how often the lead had to step in.
-- **Collected without extra work:** the store records when each decision was made and each draft approved; the counts come from the same data the dashboard reads.
+- **Collected without extra work:** the store records when each decision was made and each draft approved; the counts come from the same data the dashboard reads. The Pulse tab shows all of them.
 - **Baseline:** in the pack's synthetic data, 14 signups never got a reply and 5 of 77 people finished a first task within seven days. QWELL's planning estimate is 25 minutes of staff time per signup, not yet timed.
 - **Success after four weeks:** every signup has an approved reply within 2 days, and lead time per 10 signups is clearly below the 150-minute planning estimate.
 

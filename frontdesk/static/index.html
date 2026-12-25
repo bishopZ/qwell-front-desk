@@ -37,6 +37,13 @@
   textarea, input[type=text] { font:inherit; width:100%; }
   .cols { display:grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap:10px; overflow-x:auto; }
   .col h3 { font-size:14px; margin:0 0 8px; }
+  .scroll { overflow-x:auto; margin-bottom:18px; }
+  .scroll:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  caption { text-align:left; font-weight:600; font-size:16px; margin-bottom:6px; }
+  th, td { padding:6px 10px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child { text-align:left; }
+  tr.total th, tr.total td { font-weight:700; border-top:2px solid var(--line); }
   .mini { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:8px; font-size:14px; background:#fbfaff; }
 </style>
 </head>
@@ -168,7 +175,38 @@ const views = {
         <span class="badge">${esc(x.outcome_name)}</span>${x.step ? `<span class="badge">${esc(x.step)}${x.days_stuck ? `, ${esc(x.days_stuck)} days` : ""}</span>` : ""}
         <div class="muted">${esc((x.note || "").slice(0, 160))}</div></div>`).join("")}</section>`).join("")}</div>`;
   },
-  pulse() { return `<p class="muted">Work and cost by job appear here (Task 10).</p>`; },
+  pulse() {
+    const p = state.pulse; if (!p) return '<p class="muted">Loading…</p>';
+    const usd = (x) => x == null ? "not measured yet" : "$" + Number(x).toFixed(4);
+    const pct = (x) => x == null ? "none yet" : (x * 100).toFixed(1) + "%";
+    const num = (x) => Number(x).toLocaleString("en-US");
+    const of = (m) => m.of ? `<b>${esc(m.n)} of ${esc(m.of)}</b>${m.share == null ? "" : ` (${pct(m.share)})`}` : "<b>none yet</b>";
+    const table = (w, title) => `<div class="scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table><caption>${esc(title)}</caption>
+      <thead><tr>${["Job", "Drafts made", "Waiting now", "Approved", "Edited first", "Approved as written", "Rejected", "Claude calls", "Tokens in", "Tokens out", "Cost"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+      <tbody>${[...w.rows, w.total].map(r => `<tr${r.job === "total" ? ' class="total"' : ""}><th scope="row">${esc(r.name)}</th>
+        <td>${num(r.made)}</td><td>${num(r.waiting)}</td><td>${num(r.approved)}</td><td>${num(r.edited)}</td><td>${pct(r.unedited_share)}</td><td>${num(r.rejected)}</td>
+        <td>${num(r.calls)}</td><td>${num(r.input_tokens)}</td><td>${num(r.output_tokens)}</td><td>${r.calls ? usd(r.cost_usd) : "$0"}</td></tr>`).join("")}</tbody></table></div>`;
+    const m = p.monthly, j = p.january, f = p.first_replies, pr = p.promises;
+    return `<p class="muted">What the agent did, what people changed, and what it cost. Every number is counted by code.</p>
+      ${table(p.week, `Last 7 days, ${p.week_start} to ${p.date}`)}
+      ${table(p.all, "Since the front desk started")}
+      ${p.all.total.withdrawn ? `<p class="muted">Drafts withdrawn because the step was already done: ${esc(p.all.total.withdrawn)}.</p>` : ""}
+      <h3>Promises in approved messages</h3>
+      <ul><li>Kept: <b>${esc(pr.kept)}</b> (${esc(pr.kept_this_week)} in the last 7 days)</li><li>Overdue: <b>${esc(pr.overdue)}</b></li><li>Not due yet: <b>${esc(pr.open)}</b></li></ul>
+      <h3>Cost for an example month</h3>
+      <p>${m.cost_usd == null ? "Nothing measured yet. Press Run first." : `About <b>${usd(m.cost_usd)}</b>${m.complete ? "" : ", counting only the jobs measured so far"}.`}</p>
+      <ul>${m.lines.map(x => `<li>${esc(x.n)} ${esc(x.unit)}: ${x.cost_usd == null ? "not measured yet" : `${usd(x.cost_usd)} at $${x.per_call_usd.toFixed(6)} a call`}</li>`).join("")}</ul>
+      <p class="muted">An estimate: this machine's average cost per call, times the volume in <code>settings.json</code>, at one call per item.</p>
+      <h3>January measures, as of the end of ${esc(j.as_of)}</h3>
+      <ul><li>Finished a first task within 7 days of signing up: ${of(j.first_task_7_days)}</li>
+        <li>Came back for a second contribution: ${of(j.repeat)}</li>
+        <li>Signups never offered a first task: <b>${esc(j.unassigned.n)}</b> of ${esc(j.unassigned.of)}</li>
+        <li>Times a lead stepped in by hand: ${j.lead_touches ? `<b>${esc(j.lead_touches.n)}</b> across ${esc(j.lead_touches.people)} people (${esc(j.lead_touches.per_person)} each)` : "<b>not counted before December 13</b>"}</li>
+        <li>Median days to QWELL's first reply: <b>${j.first_reply_median_days == null ? "none yet" : esc(j.first_reply_median_days)}</b></li>
+        <li>Lead minutes per ten signups: <b>not measured</b>. Time this in the pilot.</li></ul>
+      <p>First reply approved in the front desk, as of now: ${of(f)}, ${esc(f.within_2_days)} of them within 2 days of signing up.
+        ${f.no_reply_due ? `<span class="muted">${esc(f.no_reply_due)} signups were already placed, paused or withdrawn when it read them, so they get no first reply.</span>` : ""}</p>`;
+  },
   gifts(d) {
     const g = state.gifts || {gifts:[], total:0};
     const rows = g.gifts.map(x => {
@@ -258,7 +296,7 @@ function wireGifts() {
 }
 
 async function load() {
-  try { [state.data, state.gifts, state.board, state.digest] = await Promise.all([api("/api/state"), api("/api/gifts"), api("/api/board"), api("/api/digest")]); render(); }
+  try { [state.data, state.gifts, state.board, state.digest, state.pulse] = await Promise.all([api("/api/state"), api("/api/gifts"), api("/api/board"), api("/api/digest"), api("/api/pulse")]); render(); }
   catch (e) { $("view").innerHTML = `<p class="err">Can't reach the mock API. Start it with <code>python mock-api/server.py</code>. (${esc(e.message)})</p>`; }
 }
 
